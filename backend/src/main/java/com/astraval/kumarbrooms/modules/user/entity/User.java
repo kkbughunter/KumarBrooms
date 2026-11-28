@@ -8,7 +8,7 @@ import lombok.*;
 import java.util.UUID;
 
 @Entity
-@Table(name = "users")
+@Table(name = "users", uniqueConstraints = @UniqueConstraint(columnNames = {"org_id", "login_phone"}))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -26,6 +26,13 @@ public class User extends BaseAuditEntity {
 
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
+
+    @Column(name = "login_phone", length = 15)
+    private String loginPhone;
+    private String employmentType;
+    private java.time.LocalDate attendanceStart;
+    private Integer failedPinAttempts = 0;
+    private java.time.LocalDateTime pinLockedUntil;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_user_id")

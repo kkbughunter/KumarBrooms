@@ -20,6 +20,26 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBadRequest(IllegalArgumentException ex) {
+        return ResponseEntity.badRequest().body(ApiResponseFactory.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler({org.springframework.dao.DataIntegrityViolationException.class, AttendanceConflict.class})
+    public ResponseEntity<ApiResponse<Void>> handleConflict(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponseFactory.error(
+            ex instanceof AttendanceConflict ? ex.getMessage() : "A record with these details already exists"));
+    }
+
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnreadable(Exception ex) {
+        return ResponseEntity.badRequest().body(ApiResponseFactory.error("Invalid request. Check dates, times and required values."));
+    }
+
+    public static class AttendanceConflict extends RuntimeException {
+        public AttendanceConflict(String message) { super(message); }
+    }
+
     @ExceptionHandler(UserAlreadyExistsException.class)
     public ResponseEntity<ApiResponse<Void>> handleUserAlreadyExists(UserAlreadyExistsException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)

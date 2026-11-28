@@ -92,6 +92,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional(noRollbackFor = InvalidCredentialsException.class)
     public AuthResult login(LoginRequest request) {
         Organization org = organizationRepository.findByOrgCode(request.getOrgCode().toLowerCase())
                 .orElseThrow(() -> new InvalidCredentialsException("Invalid organization code"));
@@ -100,10 +101,23 @@ public class AuthServiceImpl implements AuthService {
             throw new InvalidCredentialsException("Organization is deactivated");
         }
 
-        UserDetail detail = userDetailRepository.findByEmail(request.getEmail().toLowerCase())
-                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
-
-        User user = detail.getUser();
+        boolean pinLogin = request.getPhone() != null;
+        UserDetail detail;
+        User user;
+        if (pinLogin) {
+            user = userRepository.findForPinLogin(request.getPhone(), org.getOrgId())
+                    .orElseThrow(() -> new InvalidCredentialsException("Invalid phone or PIN"));
+            detail = userDetailRepository.findByUserId(user.getUserId()).orElseThrow(() -> new InvalidCredentialsException("Invalid phone or PIN"));
+            if (user.getPinLockedUntil() != null && user.getPinLockedUntil().isAfter(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC)))
+                throw new InvalidCredentialsException("Too many failed attempts. Try again in 15 minutes or contact your admin.");
+            if (user.getPinLockedUntil() != null) { user.setFailedPinAttempts(0); user.setPinLockedUntil(null); }
+        } else {
+            detail = userDetailRepository.findByEmail(request.getEmail().toLowerCase())
+                    .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
+            user = detail.getUser();
+            // Employee PINs must not bypass the phone-login lockout through the legacy email path.
+            if (user.getEmploymentType() != null) throw new InvalidCredentialsException("Use employee phone and PIN login");
+        }
         if (!user.getOrg().getOrgId().equals(org.getOrgId())) {
             throw new InvalidCredentialsException("Invalid email or password");
         }
@@ -112,9 +126,16 @@ public class AuthServiceImpl implements AuthService {
             throw new InvalidCredentialsException("Account is deactivated");
         }
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            throw new InvalidCredentialsException("Invalid email or password");
+        if (!passwordEncoder.matches(pinLogin ? request.getPin() : request.getPassword(), user.getPasswordHash())) {
+            if (pinLogin) {
+                int failures = (user.getFailedPinAttempts() == null ? 0 : user.getFailedPinAttempts()) + 1;
+                user.setFailedPinAttempts(failures);
+                if (failures >= 5) user.setPinLockedUntil(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).plusMinutes(15));
+                userRepository.save(user);
+            }
+            throw new InvalidCredentialsException(pinLogin ? "Invalid phone or PIN" : "Invalid email or password");
         }
+        if (pinLogin) user.setFailedPinAttempts(0);
 
         List<String> roles = userRoleMapRepository
                 .findActiveByUserIdAndOrgId(user.getUserId(), org.getOrgId())

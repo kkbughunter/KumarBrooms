@@ -13,6 +13,20 @@ import java.util.UUID;
 @Repository
 public interface UserRepository extends JpaRepository<User, UUID> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.userId = :userId AND u.org.orgId = :orgId")
+    Optional<User> lockEmployee(@Param("userId") UUID userId, @Param("orgId") UUID orgId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.loginPhone = :phone AND u.org.orgId = :orgId")
+    Optional<User> findForPinLogin(@Param("phone") String phone, @Param("orgId") UUID orgId);
+
+    @Query("SELECT u FROM User u WHERE u.org.orgId = :orgId AND u.employmentType IS NOT NULL AND u.isActive = true ORDER BY u.createdAt")
+    List<User> findEmployees(@Param("orgId") UUID orgId);
+
+    @Query("SELECT COUNT(u) > 0 FROM User u WHERE u.org.orgId = :orgId AND u.loginPhone = :phone")
+    boolean phoneExists(@Param("orgId") UUID orgId, @Param("phone") String phone);
+
     @Query("SELECT u FROM User u WHERE u.org.orgId = :orgId AND u.isActive = true")
     List<User> findAllByOrgId(@Param("orgId") UUID orgId);
 

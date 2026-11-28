@@ -7,12 +7,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_exception.dart';
 import 'auth_user.dart';
+import '../attendance/attendance_service.dart';
 
 class AuthService extends ChangeNotifier {
   AuthService(this._client);
 
   static const _sessionKey = 'authenticated_user';
   final ApiClient _client;
+  late final AttendanceService attendance = AttendanceService(_client.dio);
   AuthUser? _user;
 
   AuthUser? get user => _user;
@@ -66,14 +68,18 @@ class AuthService extends ChangeNotifier {
     required String orgCode,
     required String email,
     required String password,
+    bool employee = false,
   }) async {
     try {
       final response = await _client.dio.post<dynamic>(
         '/api/auth/login',
         data: {
           'orgCode': orgCode.trim().toLowerCase(),
-          'email': email.trim().toLowerCase(),
-          'password': password,
+          if (employee)
+            'phone': email.trim()
+          else
+            'email': email.trim().toLowerCase(),
+          if (employee) 'pin': password else 'password': password,
         },
       );
       _user = AuthUser.fromJson(_extractData(response.data));
@@ -125,5 +131,17 @@ class AuthService extends ChangeNotifier {
       throw const ApiException('The server returned an invalid response.');
     }
     return Map<String, dynamic>.from(responseBody['data'] as Map);
+  }
+
+  Future<void> logout() async {
+    try {
+      await _client.dio.post<void>('/api/auth/logout');
+    } on DioException catch (error) {
+      throw ApiException.fromDio(error);
+    }
+    _user = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_sessionKey);
+    notifyListeners();
   }
 }

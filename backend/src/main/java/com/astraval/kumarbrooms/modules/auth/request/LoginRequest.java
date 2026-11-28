@@ -10,10 +10,19 @@ public class LoginRequest {
     @NotBlank(message = "Organization code is required")
     private String orgCode;
 
-    @NotBlank(message = "Email is required")
     @Email(message = "Email must be a valid email address")
     private String email;
 
-    @NotBlank(message = "Password is required")
     private String password;
+
+    @jakarta.validation.constraints.Pattern(regexp = "[0-9]{10,15}")
+    private String phone;
+    @jakarta.validation.constraints.Pattern(regexp = "[0-9]{6}")
+    private String pin;
+
+    @jakarta.validation.constraints.AssertTrue(message = "Provide email and password, or phone and six-digit PIN")
+    public boolean isCredentialsValid() {
+        return phone != null && pin != null && email == null && password == null
+                || email != null && !email.isBlank() && password != null && !password.isBlank() && phone == null && pin == null;
+    }
 }
