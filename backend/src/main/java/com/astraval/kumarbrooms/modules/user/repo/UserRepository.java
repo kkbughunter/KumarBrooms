@@ -12,6 +12,14 @@ import java.util.UUID;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, UUID> {
+    boolean existsByLoginPhone(String phone);
+
+    @Query("SELECT u FROM User u JOIN FETCH u.org WHERE u.userId = :id")
+    Optional<User> findForSession(@Param("id") UUID id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.loginPhone = :phone")
+    List<User> findForPhoneLogin(@Param("phone") String phone);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.userId = :userId AND u.org.orgId = :orgId")

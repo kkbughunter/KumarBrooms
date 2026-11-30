@@ -11,5 +11,7 @@ public interface AuthService {
 
     AuthResult login(LoginRequest request);
 
+    AuthResult setupPin(com.astraval.kumarbrooms.modules.auth.request.SetupPinRequest request);
+
     AuthTokenPair refreshTokens(String refreshToken);
 }

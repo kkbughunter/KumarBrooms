@@ -4,6 +4,31 @@ import '../../core/api/api_exception.dart';
 class AttendanceService {
   AttendanceService(this.dio);
   final Dio dio;
+  Future<List<Map<String, dynamic>>> leaveRequests({
+    bool admin = false,
+  }) async =>
+      (await request(
+                'GET',
+                '/api/${admin ? 'admin/' : ''}attendance/leave-requests',
+              )
+              as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+  Future<void> requestLeave(DateTime date, String type, String reason) async {
+    await request('POST', '/api/attendance/leave-requests', {
+      'date': dateText(date),
+      'type': type,
+      'reason': reason,
+    });
+  }
+
+  Future<void> decideLeave(String id, String status, String reason) async {
+    await request('PUT', '/api/admin/attendance/leave-requests/$id', {
+      'status': status,
+      'reason': reason,
+    });
+  }
+
   Future<dynamic> request(String method, String path, [Object? data]) async {
     try {
       final response = await dio.request<dynamic>(
@@ -49,6 +74,28 @@ class AttendanceService {
     });
   }
 
+  Future<Map<String, dynamic>> team(DateTime date) async =>
+      Map<String, dynamic>.from(
+        await request(
+              'GET',
+              '/api/admin/attendance/team?date=${dateText(date)}',
+            )
+            as Map,
+      );
+
+  Future<void> saveOpening(
+    String id,
+    int year,
+    int count,
+    String reason,
+  ) async {
+    await request('PUT', '/api/admin/attendance/employees/$id/opening', {
+      'year': year,
+      'count': count,
+      'reason': reason,
+    });
+  }
+
   Future<Map<String, dynamic>> settings() async => Map<String, dynamic>.from(
     await request('GET', '/api/admin/attendance/settings') as Map,
   );
@@ -86,4 +133,35 @@ DateTime businessToday() {
 
 String readableStatus(Object? value) =>
     (value?.toString() ?? '').replaceAll('_', ' ').toLowerCase();
-String timeText(Object? value) => value?.toString().substring(0, 5) ?? '--:--';
+String timeText(Object? value) {
+  if (value == null) return '--:--:--';
+  final parts = value.toString().split(':');
+  if (parts.length < 2) return '--:--:--';
+  final hour = int.tryParse(parts[0]);
+  if (hour == null || hour < 0 || hour > 23) return '--:--:--';
+  final second = parts.length > 2
+      ? parts[2].split('.').first.padLeft(2, '0')
+      : '00';
+  return '${(hour % 12 == 0 ? 12 : hour % 12).toString().padLeft(2, '0')}:${parts[1].padLeft(2, '0')}:$second ${hour < 12 ? 'AM' : 'PM'}';
+}
+
+String displayDate(Object? value) {
+  final date = value is DateTime
+      ? value
+      : DateTime.tryParse(value?.toString() ?? '');
+  if (date == null) return '--';
+  return '${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}';
+}
+
+String displayInstant(Object? value) {
+  final date = DateTime.tryParse(value?.toString() ?? '');
+  if (date == null) return '--';
+  final ist = date.toUtc().add(const Duration(hours: 5, minutes: 30));
+  return '${displayDate(ist)} ${timeText('${ist.hour}:${ist.minute}:${ist.second}')} IST';
+}
+
+String displayAuditValue(Object? value) =>
+    (value?.toString() ?? '').replaceAllMapped(
+      RegExp(r'\b\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?\b'),
+      (match) => timeText(match[0]),
+    );

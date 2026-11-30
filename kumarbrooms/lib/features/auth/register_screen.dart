@@ -55,7 +55,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         fullName: _fullName.text,
         email: _email.text,
         phone: _phone.text,
-        password: _password.text,
+        pin: _password.text,
       );
       if (!mounted) return;
       Navigator.of(context).pushNamedAndRemoveUntil(
@@ -103,8 +103,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 prefixIcon: Icon(Icons.tag),
               ),
               validator: (value) {
-                final requiredMessage =
-                    Validators.required(value, 'Organization code');
+                final requiredMessage = Validators.required(
+                  value,
+                  'Organization code',
+                );
                 if (requiredMessage != null) return requiredMessage;
                 if (value!.length < 3) return 'Use at least 3 characters';
                 return null;
@@ -139,38 +141,49 @@ class _RegisterScreenState extends State<RegisterScreen> {
               keyboardType: TextInputType.phone,
               textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
-                labelText: 'Phone (optional)',
+                labelText: 'Phone number',
                 prefixIcon: Icon(Icons.phone_outlined),
               ),
-              validator: (value) => value != null && value.length > 20
-                  ? 'Phone must not exceed 20 characters'
-                  : null,
+              validator: (value) =>
+                  RegExp(r'^[0-9]{10,15}$').hasMatch(value?.trim() ?? '')
+                  ? null
+                  : 'Enter 10–15 digits',
             ),
             const SizedBox(height: 14),
             TextFormField(
               controller: _password,
               obscureText: _obscurePassword,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(6),
+              ],
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _register(),
               decoration: InputDecoration(
-                labelText: 'Password',
-                helperText: 'At least 8 characters',
+                labelText: '6-digit PIN',
+                helperText: 'Use this PIN to sign in',
                 prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
                   onPressed: () =>
                       setState(() => _obscurePassword = !_obscurePassword),
-                  icon: Icon(_obscurePassword
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined),
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
                 ),
               ),
-              validator: (value) =>
-                  Validators.password(value, enforceLength: true),
+              validator: (value) => RegExp(r'^[0-9]{6}$').hasMatch(value ?? '')
+                  ? null
+                  : 'Enter 6 digits',
             ),
             if (_error != null) ...[
               const SizedBox(height: 14),
-              Text(_error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ],
             const SizedBox(height: 24),
             FilledButton(
@@ -187,8 +200,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
             TextButton(
               onPressed: _submitting
                   ? null
-                  : () => Navigator.of(context)
-                      .pushReplacementNamed(AppRoutes.login),
+                  : () => Navigator.of(
+                      context,
+                    ).pushReplacementNamed(AppRoutes.login),
               child: const Text('Already have an account? Sign in'),
             ),
           ],

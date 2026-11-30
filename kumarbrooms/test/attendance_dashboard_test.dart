@@ -80,15 +80,31 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Check In'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('employee-2'))).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const ValueKey('employee-1'))).dy,
+        ),
+      );
+      final redCard = tester.widget<Card>(
+        find.byKey(const ValueKey('employee-1')),
+      );
+      expect(redCard.color, const Color(0xFFFFE8E8));
+      final inBadge = tester.widget<Container>(
+        find.byKey(const ValueKey('status-2')),
+      );
+      expect(
+        (inBadge.decoration as BoxDecoration).color,
+        const Color(0xFFDCF5E3),
+      );
       await tester.tap(find.text('Check In'));
       await tester.pumpAndSettle();
       expect(service.punches, 1);
       expect(find.text('Check Out'), findsOneWidget);
       final name = tester.widget<Text>(find.text('Kumar').last);
       expect(name.style?.color, Colors.red.shade700);
-      await tester.scrollUntilVisible(find.text('27 / 48'), 200);
-      expect(find.text('27 / 48'), findsOneWidget);
-      expect(find.text('Ravi'), findsOneWidget);
+      expect(find.text('Leave used: 27 / 48'), findsOneWidget);
+      expect(find.text('Ravi'), findsNWidgets(2));
       await tester.pumpWidget(const SizedBox());
     },
   );

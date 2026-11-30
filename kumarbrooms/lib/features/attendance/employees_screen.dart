@@ -65,7 +65,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
             const Center(child: CircularProgressIndicator()),
           if (_employees?.isEmpty == true)
             const Text(
-              'Create your first employee. They will sign in using your organization code, phone number and PIN.',
+              'Add employees. They sign in with phone number and PIN.',
             ),
           for (final employee in _employees ?? <Map<String, dynamic>>[])
             Card(
@@ -73,7 +73,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                 leading: const CircleAvatar(child: Icon(Icons.person_outline)),
                 title: Text(employee['name'].toString()),
                 subtitle: Text(
-                  '${readableStatus(employee['type'])} • ${employee['phone']}\nAttendance from ${employee['startDate']}',
+                  '${readableStatus(employee['type'])} • ${employee['phone']}\nAttendance from ${displayDate(employee['startDate'])}',
                 ),
                 isThreeLine: true,
                 onTap: () => Navigator.of(context).push(

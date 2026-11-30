@@ -81,10 +81,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final days = (_data?['days'] as List? ?? []).cast<Map>().toList().reversed;
-    final used = days.fold<int>(
-      0,
-      (sum, day) => sum + ((day['result'] as Map)['bonusCount'] as int),
-    );
+    final waivedDates = (_data?['waivedDates'] as List? ?? []).toSet();
+    final used =
+        _data?['netUsed'] ??
+        days.fold<int>(
+          0,
+          (sum, day) => sum + ((day['result'] as Map)['bonusCount'] as int),
+        );
     return Scaffold(
       appBar: AppBar(title: Text('${widget.employee['name']} • Attendance')),
       body: ListView(
@@ -93,7 +96,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           OutlinedButton.icon(
             onPressed: _loading ? null : _range,
             icon: const Icon(Icons.date_range),
-            label: Text('${dateText(_from)} to ${dateText(_to)}'),
+            label: Text('${displayDate(_from)} to ${displayDate(_to)}'),
           ),
           const SizedBox(height: 12),
           Text(
@@ -119,7 +122,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               Card(
                 child: ListTile(
                   title: Text(
-                    '${day['date']} • ${readableStatus((day['result'] as Map)['status'])}',
+                    '${displayDate(day['date'])} • ${readableStatus((day['result'] as Map)['status'])}',
                   ),
                   subtitle: Text(
                     (day['punches'] as List).isEmpty
@@ -134,7 +137,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           ].join('  →  '),
                   ),
                   trailing: Text(
-                    '+${(day['result'] as Map)['bonusCount']} day',
+                    waivedDates.contains(day['date'])
+                        ? 'Sunday waiver'
+                        : '+${(day['result'] as Map)['bonusCount']} day',
                   ),
                   onTap: () => _edit(Map<String, dynamic>.from(day)),
                 ),
@@ -157,14 +162,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${audit['workDate']} • ${audit['reason']}',
+                      '${displayDate(audit['workDate'])} • ${audit['reason']}',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
-                    Text('Before: ${audit['beforeValue']}'),
-                    Text('After: ${audit['afterValue']}'),
+                    Text('Before: ${displayAuditValue(audit['beforeValue'])}'),
+                    Text('After: ${displayAuditValue(audit['afterValue'])}'),
                     Text(
-                      'Changed ${audit['changedAt']}\nAdmin ${audit['actorId']}',
+                      'Changed ${displayInstant(audit['changedAt'])}\nAdmin ${audit['actorId']}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -265,7 +270,7 @@ class _CorrectionScreenState extends State<CorrectionScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('Adjust ${widget.day['date']}')),
+    appBar: AppBar(title: Text('Adjust ${displayDate(widget.day['date'])}')),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 650),

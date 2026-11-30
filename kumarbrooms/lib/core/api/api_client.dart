@@ -11,6 +11,12 @@ class ApiClient {
   final Dio dio;
   Future<bool>? _refreshing;
 
+  Future<void> clearSession() async {
+    // Let any already-running renewal finish before removing its cookies.
+    if (_refreshing != null) await _refreshing;
+    await clearPlatformSession(dio);
+  }
+
   static Future<ApiClient> create() async {
     final dio = Dio(
       BaseOptions(

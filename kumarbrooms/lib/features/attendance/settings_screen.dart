@@ -221,7 +221,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 );
                               }
                             },
-                      child: Text(_settings!['effectiveFrom'].toString()),
+                      child: Text(displayDate(_settings!['effectiveFrom'])),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -243,18 +243,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  DropdownButtonFormField<int>(
-                    initialValue: _settings!['weekStart'] as int,
-                    decoration: const InputDecoration(
-                      labelText: 'Week starts on',
-                    ),
-                    items: [
-                      for (int i = 0; i < 7; i++)
-                        DropdownMenuItem(value: i + 1, child: Text(labels[i])),
-                    ],
-                    onChanged: (v) =>
-                        setState(() => _settings!['weekStart'] = v),
-                  ),
+                  const Text('Reporting week: Monday–Sunday'),
                   const SizedBox(height: 16),
                   _number(
                     'annualAllowance',
@@ -283,7 +272,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     for (final version in _versions)
                       ListTile(
-                        title: Text('Effective ${version['effectiveFrom']}'),
+                        title: Text(
+                          'Effective ${displayDate(version['effectiveFrom'])}',
+                        ),
                         subtitle: Text(
                           'Weekday ${timeText(version['weekdayIn'])}–${timeText(version['weekdayOut'])} • Sunday ${timeText(version['sundayIn'])}–${timeText(version['sundayOut'])}',
                         ),

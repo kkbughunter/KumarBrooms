@@ -1,177 +1,184 @@
 import 'package:flutter/material.dart';
-
+import 'package:flutter/services.dart';
 import '../../app/routes.dart';
 import '../../core/api/api_exception.dart';
-import '../../core/utils/validators.dart';
 import '../../shared/widgets/auth_layout.dart';
 import 'auth_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.authService});
   final AuthService authService;
-
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _orgCode = TextEditingController();
+  final _form = GlobalKey<FormState>();
+  final _phone = TextEditingController();
+  final _pin = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  bool _obscurePassword = true;
-  bool _submitting = false;
-  bool _employee = true;
+  bool _setup = false, _busy = false, _obscure = true;
   String? _error;
-
   @override
   void dispose() {
-    _orgCode.dispose();
-    _email.dispose();
-    _password.dispose();
+    for (final c in [_phone, _pin, _email, _password]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _login() async {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _submit() async {
+    if (_busy || !_form.currentState!.validate()) return;
     setState(() {
-      _submitting = true;
+      _busy = true;
       _error = null;
     });
     try {
-      final user = await widget.authService.login(
-        orgCode: _orgCode.text,
-        email: _email.text,
-        password: _password.text,
-        employee: _employee,
-      );
+      final user = _setup
+          ? await widget.authService.setupPin(
+              email: _email.text,
+              password: _password.text,
+              phone: _phone.text,
+              pin: _pin.text,
+            )
+          : await widget.authService.login(phone: _phone.text, pin: _pin.text);
       if (!mounted) return;
       Navigator.of(context).pushNamedAndRemoveUntil(
         user.isAdmin ? AppRoutes.adminDashboard : AppRoutes.userDashboard,
         (_) => false,
       );
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AuthLayout(
-      title: 'Welcome back',
-      subtitle: 'Sign in to manage your Kumar Brooms workspace.',
+  Widget build(BuildContext context) => AuthLayout(
+    title: _setup ? 'Set up admin PIN' : 'Kumar Brooms',
+    subtitle: _setup
+        ? 'Verify your existing admin account once.'
+        : 'Phone + PIN',
+    child: AutofillGroup(
       child: Form(
-        key: _formKey,
+        key: _form,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('Employee')),
-                ButtonSegment(value: false, label: Text('Admin')),
-              ],
-              selected: {_employee},
-              onSelectionChanged: _submitting
-                  ? null
-                  : (value) => setState(() {
-                      _employee = value.first;
-                      _email.clear();
-                      _password.clear();
-                      _error = null;
-                      _formKey.currentState?.reset();
-                    }),
-            ),
-            const SizedBox(height: 20),
-            TextFormField(
-              controller: _orgCode,
-              textInputAction: TextInputAction.next,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: 'Organization code',
-                prefixIcon: Icon(Icons.business_outlined),
-              ),
-              validator: (value) =>
-                  Validators.required(value, 'Organization code'),
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _email,
-              keyboardType: _employee
-                  ? TextInputType.phone
-                  : TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              autocorrect: false,
-              decoration: InputDecoration(
-                labelText: _employee ? 'Phone number' : 'Email address',
-                prefixIcon: Icon(
-                  _employee ? Icons.phone_outlined : Icons.mail_outline,
+            if (_setup) ...[
+              TextFormField(
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Existing admin email',
                 ),
+                validator: (v) =>
+                    v == null || !v.contains('@') ? 'Enter your email' : null,
               ),
-              validator: _employee
-                  ? (value) =>
-                        RegExp(r'^[0-9]{10,15}$').hasMatch(value?.trim() ?? '')
-                        ? null
-                        : 'Enter 10–15 digits'
-                  : Validators.email,
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _password,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Existing password',
+                ),
+                validator: (v) =>
+                    v == null || v.isEmpty ? 'Enter your password' : null,
+              ),
+              const SizedBox(height: 16),
+            ],
+            TextFormField(
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.username],
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(15),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'Phone number',
+                prefixIcon: Icon(Icons.phone_outlined),
+              ),
+              validator: (v) => RegExp(r'^[0-9]{10,15}$').hasMatch(v ?? '')
+                  ? null
+                  : 'Enter 10–15 digits',
             ),
             const SizedBox(height: 16),
             TextFormField(
-              controller: _password,
-              obscureText: _obscurePassword,
-              keyboardType: _employee
-                  ? TextInputType.number
-                  : TextInputType.visiblePassword,
+              controller: _pin,
+              keyboardType: TextInputType.number,
               textInputAction: TextInputAction.done,
-              onFieldSubmitted: (_) => _login(),
+              obscureText: _obscure,
+              autofillHints: const [AutofillHints.password],
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(6),
+              ],
+              onFieldSubmitted: (_) => _submit(),
               decoration: InputDecoration(
-                labelText: _employee ? '6-digit PIN' : 'Password',
+                labelText: _setup ? 'New 6-digit PIN' : '6-digit PIN',
                 prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
-                  onPressed: () =>
-                      setState(() => _obscurePassword = !_obscurePassword),
+                  tooltip: 'Show or hide PIN',
+                  onPressed: () => setState(() => _obscure = !_obscure),
                   icon: Icon(
-                    _obscurePassword
+                    _obscure
                         ? Icons.visibility_outlined
                         : Icons.visibility_off_outlined,
                   ),
                 ),
               ),
-              validator: _employee
-                  ? (value) => RegExp(r'^[0-9]{6}$').hasMatch(value ?? '')
-                        ? null
-                        : 'Enter your 6-digit PIN'
-                  : Validators.password,
+              validator: (v) => RegExp(r'^[0-9]{6}$').hasMatch(v ?? '')
+                  ? null
+                  : 'Enter 6 digits',
             ),
-            if (_error != null) ...[
-              const SizedBox(height: 16),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
-            ],
             const SizedBox(height: 24),
             FilledButton(
-              onPressed: _submitting ? null : _login,
-              style: FilledButton.styleFrom(padding: const EdgeInsets.all(16)),
-              child: _submitting
-                  ? const SizedBox.square(
-                      dimension: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Sign in'),
+              onPressed: _busy ? null : _submit,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text(
+                  _busy
+                      ? 'Please wait…'
+                      : _setup
+                      ? 'Save PIN & sign in'
+                      : 'Sign in',
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
             TextButton(
-              onPressed: _submitting
+              onPressed: _busy
                   ? null
-                  : () => Navigator.of(context).pushNamed(AppRoutes.register),
-              child: const Text('Create a new organization'),
+                  : () => setState(() {
+                      _setup = !_setup;
+                      _error = null;
+                      _form.currentState?.reset();
+                    }),
+              child: Text(
+                _setup ? 'Back to sign in' : 'Existing admin? Set up PIN',
+              ),
             ),
+            if (!_setup)
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).pushNamed(AppRoutes.register),
+                child: const Text('Create organization'),
+              ),
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }

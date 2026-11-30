@@ -64,23 +64,11 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<AuthUser> login({
-    required String orgCode,
-    required String email,
-    required String password,
-    bool employee = false,
-  }) async {
+  Future<AuthUser> login({required String phone, required String pin}) async {
     try {
       final response = await _client.dio.post<dynamic>(
         '/api/auth/login',
-        data: {
-          'orgCode': orgCode.trim().toLowerCase(),
-          if (employee)
-            'phone': email.trim()
-          else
-            'email': email.trim().toLowerCase(),
-          if (employee) 'pin': password else 'password': password,
-        },
+        data: {'phone': phone.trim(), 'pin': pin},
       );
       _user = AuthUser.fromJson(_extractData(response.data));
       await _persistUser();
@@ -96,7 +84,7 @@ class AuthService extends ChangeNotifier {
     required String orgCode,
     required String fullName,
     required String email,
-    required String password,
+    required String pin,
     String? phone,
   }) async {
     try {
@@ -107,7 +95,7 @@ class AuthService extends ChangeNotifier {
           'orgCode': orgCode.trim().toLowerCase(),
           'fullName': fullName.trim(),
           'email': email.trim().toLowerCase(),
-          'password': password,
+          'pin': pin,
           'phone': phone?.trim().isEmpty ?? true ? null : phone!.trim(),
         },
       );
@@ -126,6 +114,31 @@ class AuthService extends ChangeNotifier {
     await prefs.setString(_sessionKey, jsonEncode(_user!.toJson()));
   }
 
+  Future<AuthUser> setupPin({
+    required String email,
+    required String password,
+    required String phone,
+    required String pin,
+  }) async {
+    try {
+      final response = await _client.dio.post<dynamic>(
+        '/api/auth/setup-pin',
+        data: {
+          'email': email.trim().toLowerCase(),
+          'password': password,
+          'phone': phone.trim(),
+          'pin': pin,
+        },
+      );
+      _user = AuthUser.fromJson(_extractData(response.data));
+      await _persistUser();
+      notifyListeners();
+      return _user!;
+    } on DioException catch (error) {
+      throw ApiException.fromDio(error);
+    }
+  }
+
   static Map<String, dynamic> _extractData(dynamic responseBody) {
     if (responseBody is! Map || responseBody['data'] is! Map) {
       throw const ApiException('The server returned an invalid response.');
@@ -136,9 +149,10 @@ class AuthService extends ChangeNotifier {
   Future<void> logout() async {
     try {
       await _client.dio.post<void>('/api/auth/logout');
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
+    } on DioException {
+      // Explicit sign-out must also work when the device is offline.
     }
+    await _client.clearSession();
     _user = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_sessionKey);

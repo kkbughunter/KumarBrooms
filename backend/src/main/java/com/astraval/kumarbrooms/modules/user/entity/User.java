@@ -33,6 +33,8 @@ public class User extends BaseAuditEntity {
     private java.time.LocalDate attendanceStart;
     private Integer failedPinAttempts = 0;
     private java.time.LocalDateTime pinLockedUntil;
+    // Null preserves existing sessions on upgrade; changing credentials rotates this value.
+    private String sessionVersion;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_user_id")

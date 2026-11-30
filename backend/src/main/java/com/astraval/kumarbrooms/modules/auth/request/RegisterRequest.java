@@ -26,9 +26,17 @@ public class RegisterRequest {
     @Email(message = "Email must be a valid email address")
     private String email;
 
-    @NotBlank(message = "Password is required")
     @Size(min = 8, message = "Password must be at least 8 characters")
     private String password;
+
+    @Pattern(regexp = "[0-9]{6}")
+    private String pin;
+
+    @jakarta.validation.constraints.AssertTrue(message = "Provide a phone and six-digit PIN")
+    public boolean isCredentialsValid() {
+        return pin != null && phone != null && phone.matches("[0-9]{10,15}")
+                || pin == null && password != null && password.length() >= 8;
+    }
 
     @Size(max = 20, message = "Phone must not exceed 20 characters")
     private String phone;

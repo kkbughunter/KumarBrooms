@@ -29,6 +29,20 @@ public class AuthController {
     private final AuthService authService;
     private final AuthMapper authMapper;
 
+    @org.springframework.beans.factory.annotation.Value("${jwt.access-expiration}")
+    private long accessExpiration;
+    @org.springframework.beans.factory.annotation.Value("${jwt.refresh-expiration}")
+    private long refreshExpiration;
+
+    @PostMapping("/setup-pin")
+    public ResponseEntity<ApiResponse<AuthResponse>> setupPin(
+            @Valid @RequestBody com.astraval.kumarbrooms.modules.auth.request.SetupPinRequest request,
+            HttpServletResponse response) {
+        AuthResult result = authService.setupPin(request);
+        setAuthCookies(response, result.getAccessToken(), result.getRefreshToken());
+        return ResponseEntity.ok(ApiResponseFactory.success("PIN saved", authMapper.toAuthResponse(result)));
+    }
+
     // ── Register ──────────────────────────────────────────────────────────────
 
     @PostMapping("/register")
@@ -83,9 +97,9 @@ public class AuthController {
     private void setAuthCookies(HttpServletResponse response,
                                 String accessToken, String refreshToken) {
         response.addHeader(HttpHeaders.SET_COOKIE,
-                buildCookie("accessToken", accessToken, Duration.ofMinutes(15)).toString());
+                buildCookie("accessToken", accessToken, Duration.ofMillis(accessExpiration)).toString());
         response.addHeader(HttpHeaders.SET_COOKIE,
-                buildCookie("refreshToken", refreshToken, Duration.ofDays(7)).toString());
+                buildCookie("refreshToken", refreshToken, Duration.ofMillis(refreshExpiration)).toString());
     }
 
     private void clearAuthCookies(HttpServletResponse response) {

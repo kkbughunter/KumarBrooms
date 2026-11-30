@@ -2,8 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/api/api_exception.dart';
 import 'attendance_service.dart';
-import 'employees_screen.dart';
-import 'settings_screen.dart';
+import 'employee_card.dart';
+import 'leave_requests_screen.dart';
 
 class AttendanceDashboard extends StatefulWidget {
   const AttendanceDashboard({
@@ -25,8 +25,7 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
     with WidgetsBindingObserver {
   Map<String, dynamic>? _data;
   String? _error;
-  bool _busy = false;
-  bool _refreshing = false;
+  bool _busy = false, _refreshing = false;
   Timer? _timer;
   @override
   void initState() {
@@ -52,10 +51,10 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
     if (_busy || _refreshing) return;
     _refreshing = true;
     try {
-      final result = await widget.service.dashboard();
+      final data = await widget.service.dashboard();
       if (mounted) {
         setState(() {
-          _data = result;
+          _data = data;
           _error = null;
         });
       }
@@ -70,14 +69,14 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
     if (_busy || _refreshing || _data == null) return;
     setState(() => _busy = true);
     try {
-      final result = await widget.service.punch(
+      final data = await widget.service.punch(
         _data!['in'] == true,
         expectedDate: _data!['date'] as String,
         expectedRevision: _data!['revision'] as int,
       );
       if (mounted) {
         setState(() {
-          _data = result;
+          _data = data;
           _error = null;
         });
       }
@@ -99,33 +98,34 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
     }
   }
 
-  Future<void> _open(Widget page) async {
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => page));
-    if (mounted) await _load();
-  }
-
   @override
   Widget build(BuildContext context) {
     final data = _data;
     final inside = data?['in'] == true;
-    final employees = (data?['employees'] as List? ?? []).cast<Map>();
-    final colors = Theme.of(context).colorScheme;
-    final schedule = data?['schedule'] as Map?;
-    final today = data?['today'] as Map?;
+    final employees = (data?['employees'] as List? ?? []).cast<Map>().toList()
+      ..sort((a, b) {
+        final state = (b['in'] == true ? 1 : 0).compareTo(
+          a['in'] == true ? 1 : 0,
+        );
+        return state != 0
+            ? state
+            : a['name'].toString().toLowerCase().compareTo(
+                b['name'].toString().toLowerCase(),
+              );
+      });
+    final punches = ((data?['today'] as Map?)?['punches'] as List? ?? []);
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.admin ? 'Attendance admin' : 'Kumar Brooms'),
+        title: Text(widget.admin ? 'Home' : 'Kumar Brooms'),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             onPressed: _busy ? null : _load,
-            tooltip: 'Refresh attendance',
             icon: const Icon(Icons.refresh),
           ),
           IconButton(
-            onPressed: _busy ? null : _logout,
             tooltip: 'Sign out',
+            onPressed: _busy ? null : _logout,
             icon: const Icon(Icons.logout),
           ),
         ],
@@ -134,7 +134,7 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           children: [
             Center(
               child: ConstrainedBox(
@@ -143,24 +143,42 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Hello, ${widget.name}',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.bold),
+                      widget.name,
+                      style: Theme.of(context).textTheme.headlineSmall,
                     ),
-                    const SizedBox(height: 6),
-                    Text('${data?['date'] ?? ''}  •  India time'),
+                    const SizedBox(height: 4),
+                    Text('${displayDate(data?['date'])} • IST'),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.event_available_outlined),
+                        label: Text(
+                          widget.admin ? 'Leave requests' : 'Request leave',
+                        ),
+                        onPressed: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => LeaveRequestsScreen(
+                                service: widget.service,
+                                admin: widget.admin,
+                              ),
+                            ),
+                          );
+                          if (mounted) await _load();
+                        },
+                      ),
+                    ),
                     if (_error != null)
                       Card(
-                        color: colors.errorContainer,
+                        color: Theme.of(context).colorScheme.errorContainer,
                         child: Padding(
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.all(12),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(_error!),
                               TextButton(
                                 onPressed: _load,
-                                child: const Text('Retry / refresh'),
+                                child: const Text('Retry'),
                               ),
                             ],
                           ),
@@ -171,38 +189,18 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
                         padding: EdgeInsets.all(40),
                         child: Center(child: CircularProgressIndicator()),
                       ),
-                    if (widget.admin) ...[
-                      const SizedBox(height: 20),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: () =>
-                                _open(EmployeesScreen(service: widget.service)),
-                            icon: const Icon(Icons.people_outline),
-                            label: const Text('Employees & attendance'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () =>
-                                _open(SettingsScreen(service: widget.service)),
-                            icon: const Icon(Icons.tune),
-                            label: const Text('Schedule & rules'),
-                          ),
-                        ],
-                      ),
-                    ] else if (data != null) ...[
-                      const SizedBox(height: 26),
+                    if (!widget.admin && data != null) ...[
+                      const SizedBox(height: 24),
                       Center(
                         child: SizedBox.square(
-                          dimension: 190,
+                          dimension: 180,
                           child: FilledButton(
                             key: const Key('attendance-action'),
                             style: FilledButton.styleFrom(
                               shape: const CircleBorder(),
                               backgroundColor: inside
                                   ? const Color(0xFFB85C24)
-                                  : colors.primary,
+                                  : null,
                             ),
                             onPressed: _busy || _error != null ? null : _punch,
                             child: _busy
@@ -229,157 +227,77 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      if (punches.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Center(
+                            child: Text(
+                              '${punches.length.isOdd ? 'IN' : 'OUT'} ${timeText(punches.last)}',
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 16),
                       Center(
                         child: Text(
-                          inside
-                              ? 'You are currently IN'
-                              : 'You are currently OUT',
+                          'Leave used: ${data['bonusUsed']} / ${data['bonusLimit']}',
+                          style: const TextStyle(fontSize: 18),
                         ),
                       ),
-                      if (schedule != null) ...[
-                        const SizedBox(height: 10),
-                        Center(
-                          child: Text(
-                            schedule['working'] == true
-                                ? 'Shift ${timeText(schedule['inTime'])}–${timeText(schedule['outTime'])}'
-                                : 'Today is a nonworking day',
-                          ),
-                        ),
-                        Center(
-                          child: Text(
-                            'Lunch ${timeText(schedule['lunchStart'])}–${timeText(schedule['lunchEnd'])} • ${schedule['lunchMinutes']} min',
-                          ),
-                        ),
-                        Center(
-                          child: Text(
-                            'Permission: ${schedule['permissionMinutes']} min / day',
-                          ),
-                        ),
-                      ],
-                      if (today != null) ...[
-                        const SizedBox(height: 8),
-                        Center(
-                          child: Text(
-                            'Today: ${readableStatus((today['result'] as Map?)?['status'])}',
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 6,
-                            children: [
-                              for (
-                                int i = 0;
-                                i < (today['punches'] as List).length;
-                                i++
-                              )
-                                Chip(
-                                  label: Text(
-                                    '${i.isEven ? 'IN' : 'OUT'} ${timeText(today['punches'][i])}',
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
                     ],
-                    const SizedBox(height: 28),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Team right now',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        Text(
-                          '${employees.where((e) => e['in'] == true).length} in • ${employees.where((e) => e['in'] != true).length} out',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Names in red have half-day or full-day leave this week.',
+                    const SizedBox(height: 24),
+                    Text(
+                      'Team • ${employees.where((e) => e['in'] == true).length} IN / ${employees.where((e) => e['in'] != true).length} OUT',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 12),
-                    Card(
-                      child: employees.isEmpty
-                          ? const Padding(
-                              padding: EdgeInsets.all(24),
-                              child: Text(
-                                'No employees yet. Add employees from the admin screen.',
-                              ),
-                            )
-                          : Column(
-                              children: [
-                                for (final employee in employees)
-                                  ListTile(
-                                    leading: CircleAvatar(
-                                      child: Icon(
-                                        employee['in'] == true
-                                            ? Icons.person
-                                            : Icons.person_outline,
-                                      ),
-                                    ),
-                                    title: Text(
-                                      employee['name'].toString(),
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        color: employee['redThisWeek'] == true
-                                            ? Colors.red.shade700
-                                            : colors.onSurface,
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      '${readableStatus(employee['type'])}${employee['redThisWeek'] == true ? ' • Leave this week' : ''}',
-                                    ),
-                                    trailing: Chip(
-                                      label: Text(
-                                        employee['in'] == true ? 'IN' : 'OUT',
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                    ),
-                    if (!widget.admin && data != null) ...[
+                    if (employees.isEmpty && data != null)
+                      const Text('No employees'),
+                    for (final employee in employees)
+                      EmployeeCard(
+                        employee: employee,
+                        details: widget.admin
+                            ? Text(
+                                'Leave available: ${employee['remaining'] ?? 0}  •  Used: ${employee['yearUsed'] ?? 0}',
+                              )
+                            : null,
+                      ),
+                    if (employees.isNotEmpty) ...[
                       const SizedBox(height: 20),
-                      Card(
-                        color: colors.primaryContainer,
-                        child: Padding(
-                          padding: const EdgeInsets.all(22),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Your bonus leave • ${data['year']}',
-                                style: Theme.of(context).textTheme.titleMedium,
+                      Text(
+                        'Team week status',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      for (final employee in employees)
+                        Card(
+                          color: employee['redThisWeek'] == true
+                              ? const Color(0xFFFFE8E8)
+                              : null,
+                          child: ListTile(
+                            title: Text(
+                              employee['name'].toString(),
+                              style: TextStyle(
+                                color: employee['redThisWeek'] == true
+                                    ? Colors.red.shade700
+                                    : null,
+                                fontWeight: FontWeight.w600,
                               ),
-                              const SizedBox(height: 12),
-                              Text(
-                                '${data['bonusUsed']} / ${data['bonusLimit']}',
-                                style: Theme.of(context).textTheme.headlineLarge
-                                    ?.copyWith(fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(height: 12),
-                              LinearProgressIndicator(
-                                value:
-                                    ((data['bonusUsed'] as num) /
-                                            (data['bonusLimit'] as num))
-                                        .clamp(0.0, 1.0),
-                              ),
-                              const SizedBox(height: 12),
-                              const Text(
-                                'Days used / annual allowance. Late, half-day and full-day leave each count as 1. Maximum 1 count per date.',
-                              ),
-                            ],
+                            ),
+                            subtitle: Text(
+                              employee['redThisWeek'] == true
+                                  ? '${employee['weeklyRemainingIncidents'] ?? 1} late / leave day(s)'
+                                  : 'No late / leave',
+                            ),
+                            trailing:
+                                (employee['weeklyWaived'] as num? ?? 0) > 0
+                                ? Text(
+                                    '1 waived\n${displayDate(employee['waivedDate'])}',
+                                    textAlign: TextAlign.end,
+                                  )
+                                : null,
                           ),
                         ),
-                      ),
                     ],
-                    const SizedBox(height: 20),
                   ],
                 ),
               ),

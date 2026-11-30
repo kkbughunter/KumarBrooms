@@ -48,7 +48,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (userId != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 try {
                     UUID uid = UUID.fromString(userId);
-                    if (userRepository.existsById(uid)) {
+                    var user = userRepository.findForSession(uid).orElse(null);
+                    if (user != null && Boolean.TRUE.equals(user.getIsActive()) && Boolean.TRUE.equals(user.getOrg().getIsActive())
+                            && java.util.Objects.equals(user.getSessionVersion(), jwtUtil.extractSessionVersion(token))) {
                         List<String> roles = jwtUtil.extractRoles(token);
                         String orgId = jwtUtil.extractOrgId(token);
 

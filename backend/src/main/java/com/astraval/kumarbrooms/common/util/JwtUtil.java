@@ -36,13 +36,14 @@ public class JwtUtil {
     // ── Token generation ──────────────────────────────────────────────────────
 
     /** Subject = userId; claims: orgId, roles, type=access */
-    public String generateAccessToken(String userId, String orgId, List<String> roles) {
+    public String generateAccessToken(String userId, String orgId, List<String> roles, String sessionVersion) {
         return Jwts.builder()
                 .subject(userId)
                 .claim("userId", userId)
                 .claim(ORG_CLAIM, orgId)
                 .claim(ROLES_CLAIM, roles)
                 .claim(TYPE_CLAIM, ACCESS)
+                .claim("sessionVersion", sessionVersion)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + accessExpiration))
                 .signWith(getSigningKey())
@@ -50,10 +51,11 @@ public class JwtUtil {
     }
 
     /** Subject = userId; type=refresh */
-    public String generateRefreshToken(String userId) {
+    public String generateRefreshToken(String userId, String sessionVersion) {
         return Jwts.builder()
                 .subject(userId)
                 .claim(TYPE_CLAIM, REFRESH)
+                .claim("sessionVersion", sessionVersion)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + refreshExpiration))
                 .signWith(getSigningKey())
@@ -64,6 +66,10 @@ public class JwtUtil {
 
     public String extractUserId(String token) {
         return getClaims(token).getSubject();
+    }
+
+    public String extractSessionVersion(String token) {
+        return getClaims(token).get("sessionVersion", String.class);
     }
 
     public String extractOrgId(String token) {

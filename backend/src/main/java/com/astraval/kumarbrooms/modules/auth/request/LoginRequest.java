@@ -7,7 +7,6 @@ import lombok.Data;
 @Data
 public class LoginRequest {
 
-    @NotBlank(message = "Organization code is required")
     private String orgCode;
 
     @Email(message = "Email must be a valid email address")

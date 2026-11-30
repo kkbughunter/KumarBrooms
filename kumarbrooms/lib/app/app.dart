@@ -20,6 +20,10 @@ class KumarBroomsApp extends StatelessWidget {
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+        child: child!,
+      ),
       navigatorKey: _navigatorKey,
       initialRoute: _initialRoute,
       onGenerateRoute: _routeFor,

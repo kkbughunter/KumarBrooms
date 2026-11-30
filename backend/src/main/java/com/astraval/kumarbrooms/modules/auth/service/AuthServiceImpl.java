@@ -55,7 +55,11 @@ public class AuthServiceImpl implements AuthService {
 
         User user = new User();
         user.setOrg(savedOrg);
-        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        if (request.getPin() != null) {
+            if (userRepository.existsByLoginPhone(request.getPhone())) throw new UserAlreadyExistsException("Phone number is already assigned");
+            user.setLoginPhone(request.getPhone());
+        }
+        user.setPasswordHash(passwordEncoder.encode(request.getPin() != null ? request.getPin() : request.getPassword()));
         User savedUser = userRepository.save(user);
 
         UserDetail detail = new UserDetail();
@@ -75,8 +79,8 @@ public class AuthServiceImpl implements AuthService {
         userRoleMapRepository.save(roleMap);
 
         List<String> roles = List.of(Role.ADMIN);
-        String accessToken  = jwtUtil.generateAccessToken(savedUser.getUserId().toString(), savedOrg.getOrgId().toString(), roles);
-        String refreshToken = jwtUtil.generateRefreshToken(savedUser.getUserId().toString());
+        String accessToken  = jwtUtil.generateAccessToken(savedUser.getUserId().toString(), savedOrg.getOrgId().toString(), roles, savedUser.getSessionVersion());
+        String refreshToken = jwtUtil.generateRefreshToken(savedUser.getUserId().toString(), savedUser.getSessionVersion());
 
         return AuthResult.builder()
                 .accessToken(accessToken)
@@ -94,19 +98,13 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(noRollbackFor = InvalidCredentialsException.class)
     public AuthResult login(LoginRequest request) {
-        Organization org = organizationRepository.findByOrgCode(request.getOrgCode().toLowerCase())
-                .orElseThrow(() -> new InvalidCredentialsException("Invalid organization code"));
-
-        if (!org.getIsActive()) {
-            throw new InvalidCredentialsException("Organization is deactivated");
-        }
-
         boolean pinLogin = request.getPhone() != null;
         UserDetail detail;
         User user;
         if (pinLogin) {
-            user = userRepository.findForPinLogin(request.getPhone(), org.getOrgId())
-                    .orElseThrow(() -> new InvalidCredentialsException("Invalid phone or PIN"));
+            List<User> matches = userRepository.findForPhoneLogin(request.getPhone());
+            if (matches.size() != 1) throw new InvalidCredentialsException("Invalid phone or PIN. Contact your admin if your phone is shared by accounts.");
+            user = matches.getFirst();
             detail = userDetailRepository.findByUserId(user.getUserId()).orElseThrow(() -> new InvalidCredentialsException("Invalid phone or PIN"));
             if (user.getPinLockedUntil() != null && user.getPinLockedUntil().isAfter(java.time.LocalDateTime.now(java.time.ZoneOffset.UTC)))
                 throw new InvalidCredentialsException("Too many failed attempts. Try again in 15 minutes or contact your admin.");
@@ -116,9 +114,11 @@ public class AuthServiceImpl implements AuthService {
                     .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
             user = detail.getUser();
             // Employee PINs must not bypass the phone-login lockout through the legacy email path.
-            if (user.getEmploymentType() != null) throw new InvalidCredentialsException("Use employee phone and PIN login");
+            if (user.getEmploymentType() != null || user.getLoginPhone() != null) throw new InvalidCredentialsException("Use phone and PIN login");
         }
-        if (!user.getOrg().getOrgId().equals(org.getOrgId())) {
+        Organization org = user.getOrg();
+        if (!org.getIsActive()) throw new InvalidCredentialsException("Organization is deactivated");
+        if (request.getOrgCode() != null && !org.getOrgCode().equals(request.getOrgCode().toLowerCase())) {
             throw new InvalidCredentialsException("Invalid email or password");
         }
 
@@ -141,8 +141,8 @@ public class AuthServiceImpl implements AuthService {
                 .findActiveByUserIdAndOrgId(user.getUserId(), org.getOrgId())
                 .stream().map(urm -> urm.getRole().getRoleName()).toList();
 
-        String accessToken  = jwtUtil.generateAccessToken(user.getUserId().toString(), org.getOrgId().toString(), roles);
-        String refreshToken = jwtUtil.generateRefreshToken(user.getUserId().toString());
+        String accessToken  = jwtUtil.generateAccessToken(user.getUserId().toString(), org.getOrgId().toString(), roles, user.getSessionVersion());
+        String refreshToken = jwtUtil.generateRefreshToken(user.getUserId().toString(), user.getSessionVersion());
 
         return AuthResult.builder()
                 .accessToken(accessToken)
@@ -159,6 +159,33 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional(noRollbackFor = InvalidCredentialsException.class)
+    public AuthResult setupPin(com.astraval.kumarbrooms.modules.auth.request.SetupPinRequest request) {
+        UserDetail detail = userDetailRepository.findByEmail(request.email().toLowerCase())
+                .orElseThrow(() -> new InvalidCredentialsException("Invalid credentials"));
+        User user = userRepository.lockEmployee(detail.getUserId(), detail.getUser().getOrg().getOrgId()).orElseThrow();
+        if (user.getEmploymentType() != null || user.getLoginPhone() != null || !user.getIsActive() || !user.getOrg().getIsActive())
+            throw new InvalidCredentialsException("Use phone and PIN login");
+        var now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
+        if (user.getPinLockedUntil() != null && user.getPinLockedUntil().isAfter(now))
+            throw new InvalidCredentialsException("Try again in 15 minutes");
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            int attempts = (user.getPinLockedUntil() != null ? 0 : user.getFailedPinAttempts() == null ? 0 : user.getFailedPinAttempts()) + 1;
+            user.setFailedPinAttempts(attempts);
+            user.setPinLockedUntil(attempts >= 5 ? now.plusMinutes(15) : null);
+            throw new InvalidCredentialsException("Invalid credentials");
+        }
+        if (userRepository.existsByLoginPhone(request.phone())) throw new UserAlreadyExistsException("Phone number is already assigned");
+        user.setLoginPhone(request.phone()); user.setPasswordHash(passwordEncoder.encode(request.pin()));
+        user.setSessionVersion(UUID.randomUUID().toString());
+        user.setFailedPinAttempts(0); user.setPinLockedUntil(null); detail.setPhone(request.phone());
+        userRepository.saveAndFlush(user);
+        LoginRequest login = new LoginRequest(); login.setPhone(request.phone()); login.setPin(request.pin());
+        return login(login);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public AuthTokenPair refreshTokens(String refreshToken) {
         if (!jwtUtil.isTokenValid(refreshToken) || !jwtUtil.isRefreshToken(refreshToken)) {
             throw new InvalidCredentialsException("Invalid or expired refresh token");
@@ -175,7 +202,9 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findById(uid)
                 .orElseThrow(() -> new InvalidCredentialsException("User not found"));
 
-        if (!user.getIsActive()) {
+        if (!java.util.Objects.equals(user.getSessionVersion(), jwtUtil.extractSessionVersion(refreshToken)))
+            throw new InvalidCredentialsException("PIN changed. Sign in with your new PIN.");
+        if (!user.getIsActive() || !user.getOrg().getIsActive()) {
             throw new InvalidCredentialsException("Account is deactivated");
         }
 
@@ -184,8 +213,8 @@ public class AuthServiceImpl implements AuthService {
                 .findActiveByUserId(uid)
                 .stream().map(urm -> urm.getRole().getRoleName()).toList();
 
-        String newAccessToken  = jwtUtil.generateAccessToken(userId, orgId, roles);
-        String newRefreshToken = jwtUtil.generateRefreshToken(userId);
+        String newAccessToken  = jwtUtil.generateAccessToken(userId, orgId, roles, user.getSessionVersion());
+        String newRefreshToken = jwtUtil.generateRefreshToken(userId, user.getSessionVersion());
 
         return AuthTokenPair.builder()
                 .accessToken(newAccessToken)

@@ -10,6 +10,20 @@ import java.util.*;
 public class AttendanceAdminController {
     private final AttendanceService service;
     private final SecurityUtil security;
+    private final LeaveRequestService leave;
+    @GetMapping("/leave-requests") public ApiResponse<List<Map<String,Object>>> leaveRequests() {
+        return ApiResponseFactory.success("Leave requests", leave.list(security.getCurrentOrgId(), security.getCurrentUserId(), true));
+    }
+    @PutMapping("/leave-requests/{id}") public ApiResponse<LeaveRequest> decideLeave(@PathVariable UUID id, @Valid @RequestBody AttendanceRequests.LeaveDecision value) {
+        return ApiResponseFactory.success("Request updated", leave.decide(security.getCurrentOrgId(), security.getCurrentUserId(), id, value));
+    }
+    @GetMapping("/team") public ApiResponse<Map<String,Object>> team(@RequestParam LocalDate date) {
+        return ApiResponseFactory.success("Team attendance", service.team(security.getCurrentOrgId(), date));
+    }
+    @PutMapping("/employees/{id}/opening") public ApiResponse<Void> opening(@PathVariable UUID id, @Valid @RequestBody AttendanceRequests.Opening value) {
+        service.saveOpening(security.getCurrentOrgId(), security.getCurrentUserId(), id, value);
+        return ApiResponseFactory.success("Opening count saved", null);
+    }
     @GetMapping("/employees") public ApiResponse<List<AttendanceService.EmployeeView>> employees() {
         return ApiResponseFactory.success("Employees", service.employees(security.getCurrentOrgId()));
     }
