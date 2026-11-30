@@ -7,6 +7,7 @@ class EmployeeCard extends StatelessWidget {
     this.details,
     this.onTap,
   });
+
   final Map employee;
   final Widget? details;
   final VoidCallback? onTap;
@@ -15,6 +16,7 @@ class EmployeeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final inside = employee['in'] == true;
     final red = employee['redThisWeek'] == true;
+
     return Card(
       key: ValueKey('employee-${employee['id']}'),
       color: red
@@ -67,7 +69,10 @@ class EmployeeCard extends StatelessWidget {
                   ),
                 ],
               ),
-              if (details != null) ...[const SizedBox(height: 12), details!],
+              // if (details != null) ...[
+              //   const SizedBox(height: 12),
+              //   details!,
+              // ],
             ],
           ),
         ),
