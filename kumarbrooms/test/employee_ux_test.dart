@@ -18,6 +18,8 @@ class EmployeeFake extends AttendanceService {
   final ApiException? punchError;
   bool inside = false;
   int revision = 0;
+  int dashboardCalls = 0;
+  int employeeDashboardCalls = 0;
 
   Map<String, dynamic> get value => {
         'in': inside,
@@ -32,8 +34,7 @@ class EmployeeFake extends AttendanceService {
             'type': 'FULL_TIME',
             'in': inside,
             'redThisWeek': false,
-            'weeklyRemainingIncidents': 0,
-            'weeklyWaived': 0,
+            'punches': <String>[],
           },
           {
             'id': 'other-id',
@@ -41,8 +42,7 @@ class EmployeeFake extends AttendanceService {
             'type': 'PART_TIME',
             'in': true,
             'redThisWeek': true,
-            'weeklyRemainingIncidents': 2,
-            'weeklyWaived': 0,
+            'punches': ['09:02:00', '13:00:00', '13:30:00'],
           },
         ],
         'today': {
@@ -53,7 +53,14 @@ class EmployeeFake extends AttendanceService {
 
   @override
   Future<Map<String, dynamic>> dashboard() async {
+    dashboardCalls++;
     if (dashboardError != null) throw dashboardError!;
+    return value;
+  }
+
+  @override
+  Future<Map<String, dynamic>> employeeDashboard(String id) async {
+    employeeDashboardCalls++;
     return value;
   }
 
@@ -70,13 +77,18 @@ class EmployeeFake extends AttendanceService {
   }
 }
 
-Widget _dashboard(EmployeeFake service, {VoidCallback? onLogout}) =>
+Widget _dashboard(
+  EmployeeFake service, {
+  VoidCallback? onLogout,
+  String? previewEmployeeId,
+}) =>
     MaterialApp(
       theme: AppTheme.light,
       home: AttendanceDashboard(
         service: service,
         name: 'Kumar',
         currentUserId: 'me-id',
+        previewEmployeeId: previewEmployeeId,
         onLogout: () async => onLogout?.call(),
       ),
     );
@@ -91,12 +103,29 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('week status uses plain words', (tester) async {
+  testWidgets('each person shows the IN and OUT times pressed today', (
+    tester,
+  ) async {
+    // A taller screen so the whole team list is on screen, like a long phone list.
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(_dashboard(EmployeeFake()));
     await tester.pumpAndSettle();
-    expect(find.text('Late or leave: 2 days'), findsOneWidget);
-    expect(find.text('On time this week'), findsOneWidget);
-    expect(find.textContaining('waived'), findsNothing);
+    // By default a card shows only the name and IN/OUT.
+    expect(find.text('IN 09:02:00 AM'), findsNothing);
+    expect(find.text('IN'), findsWidgets);
+    await tester.tap(find.text('Ravi'));
+    await tester.pumpAndSettle();
+    expect(find.text('IN 09:02:00 AM'), findsOneWidget);
+    expect(find.text('OUT 01:00:00 PM'), findsOneWidget);
+    expect(find.text('IN 01:30:00 PM'), findsOneWidget);
+    await tester.tap(find.text('You'));
+    await tester.pumpAndSettle();
+    expect(find.text('No check in today yet'), findsOneWidget);
+    expect(find.text('Late or leave this week'), findsOneWidget);
+    expect(find.text('Team this week'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -179,6 +208,30 @@ void main() {
     await tester.tap(find.text('Yes, sign out'));
     await tester.pumpAndSettle();
     expect(loggedOut, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('admin employee page is the employee view, read-only', (
+    tester,
+  ) async {
+    final service = EmployeeFake();
+    await tester.pumpWidget(
+      _dashboard(service, previewEmployeeId: 'me-id'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(service.employeeDashboardCalls, greaterThan(0));
+    expect(service.dashboardCalls, 0);
+    expect(find.text('Check In'), findsOneWidget);
+    expect(find.text('Admin view. Only Kumar can check in.'), findsOneWidget);
+    expect(find.text('Sign out'), findsNothing);
+    expect(find.text('Request leave'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('attendance-action')))
+          .onPressed,
+      isNull,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 

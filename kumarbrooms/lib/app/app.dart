@@ -26,7 +26,10 @@ class KumarBroomsApp extends StatelessWidget {
         child: child!,
       ),
       navigatorKey: _navigatorKey,
-      initialRoute: AppRoutes.splash,
+      // The splash is the only route at startup. It is a home, not an initial
+      // route name: a named start such as "/splash" also builds the "/" route
+      // underneath, which would leave the sign-in page behind the first screen.
+      home: SplashScreen(authService: authService),
       onGenerateRoute: _routeFor,
     );
   }
@@ -36,9 +39,7 @@ class KumarBroomsApp extends StatelessWidget {
   Route<dynamic> _routeFor(RouteSettings settings) {
     final routeName = settings.name ?? AppRoutes.login;
     Widget page;
-    if (routeName == AppRoutes.splash) {
-      page = SplashScreen(authService: authService);
-    } else if (routeName == AppRoutes.register) {
+    if (routeName == AppRoutes.register) {
       page = RegisterScreen(authService: authService);
     } else if (routeName == AppRoutes.adminDashboard &&
         authService.user?.isAdmin == true) {

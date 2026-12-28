@@ -7,6 +7,7 @@ class EmployeeCard extends StatelessWidget {
     this.details,
     this.onTap,
     this.isMe = false,
+    this.expanded,
   });
 
   final Map employee;
@@ -15,6 +16,9 @@ class EmployeeCard extends StatelessWidget {
 
   /// Marks the signed-in person's own row so they can find it quickly.
   final bool isMe;
+
+  /// Non-null for a card that opens on tap; shows an arrow for its state.
+  final bool? expanded;
 
   @override
   Widget build(BuildContext context) {
@@ -119,6 +123,12 @@ class EmployeeCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (expanded != null) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      expanded! ? Icons.expand_less : Icons.expand_more,
+                    ),
+                  ],
                 ],
               ),
               if (details != null) ...[

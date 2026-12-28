@@ -155,4 +155,73 @@ class AttendanceApiTest {
         assertEquals(401, call("POST", "/api/auth/login", Map.of("phone", "9000000105", "pin", "123456"), null).status());
         assertEquals(200, call("POST", "/api/auth/login", Map.of("phone", "9000000105", "pin", "012345"), null).status());
     }
+
+    @SuppressWarnings("unchecked")
+    @Test void adminViewsEmployeeHomeAndTeamPunchTimesWithoutCrossingOrganizations() throws Exception {
+        String code = "view" + UUID.randomUUID().toString().substring(0, 8);
+        var admin = admin(code);
+        var created = call("POST", "/api/admin/attendance/employees", Map.of("name", "Meena", "type", "FULL_TIME", "phone", "9123456780", "pin", "112233"), admin.cookie());
+        assertEquals(201, created.status(), created.body().toString());
+        String id = data(created).get("id").toString();
+        var login = call("POST", "/api/auth/login", Map.of("orgCode", code, "phone", "9123456780", "pin", "112233"), null);
+        assertEquals(200, login.status(), login.body().toString());
+        String punchDate = data(call("GET", "/api/attendance/dashboard", null, login.cookie())).get("date").toString();
+        assertEquals(200, call("POST", "/api/attendance/punch", Map.of("expectedIn", false, "expectedDate", punchDate, "expectedRevision", 0), login.cookie()).status());
+
+        var home = call("GET", "/api/admin/attendance/employees/" + id + "/dashboard", null, admin.cookie());
+        assertEquals(200, home.status(), home.body().toString());
+        var homeData = data(home);
+        assertEquals(true, homeData.get("in"));
+        assertEquals(1, ((List<?>) ((Map<?, ?>) homeData.get("today")).get("punches")).size());
+        var meInTeam = ((List<Map<String, Object>>) homeData.get("employees")).stream()
+                .filter(e -> id.equals(e.get("id").toString())).findFirst().orElseThrow();
+        assertEquals(1, ((List<?>) meInTeam.get("punches")).size());
+
+        assertEquals(403, call("GET", "/api/admin/attendance/employees/" + id + "/dashboard", null, login.cookie()).status());
+        var other = admin("other" + UUID.randomUUID().toString().substring(0, 8));
+        assertEquals(404, call("GET", "/api/admin/attendance/employees/" + id + "/dashboard", null, other.cookie()).status());
+    }
+
+    @Test void employeeSeesWeekDetailForEveryoneInTheirOrganization() throws Exception {
+        String code = "week" + UUID.randomUUID().toString().substring(0, 8);
+        var admin = admin(code);
+        assertEquals(201, call("POST", "/api/admin/attendance/employees", Map.of("name", "Lakshmi", "type", "FULL_TIME", "phone", "9123456781", "pin", "112233"), admin.cookie()).status());
+        var login = call("POST", "/api/auth/login", Map.of("orgCode", code, "phone", "9123456781", "pin", "112233"), null);
+        assertEquals(200, login.status(), login.body().toString());
+
+        var week = call("GET", "/api/attendance/week", null, login.cookie());
+        assertEquals(200, week.status(), week.body().toString());
+        var weekData = data(week);
+        assertEquals(true, weekData.get("currentWeek"));
+        var people = (List<Map<String, Object>>) weekData.get("employees");
+        assertEquals(1, people.size());
+        assertEquals("Lakshmi", people.getFirst().get("name"));
+        // Days before the employee start date are left out, so a new employee has fewer than seven days.
+        assertEquals(true, ((List<?>) people.getFirst().get("days")).size() <= 7);
+        assertEquals(true, !((List<?>) people.getFirst().get("days")).isEmpty());
+
+        var future = "2030-01-07";
+        assertEquals(400, call("GET", "/api/attendance/week?date=" + future, null, login.cookie()).status());
+    }
+
+    @Test void deactivatedEmployeeCannotSignInOrAppearInTeamUntilReactivated() throws Exception {
+        String code = "deact" + UUID.randomUUID().toString().substring(0, 8);
+        var admin = admin(code);
+        var created = call("POST", "/api/admin/attendance/employees", Map.of("name", "Suresh", "type", "FULL_TIME", "phone", "9123456782", "pin", "112233"), admin.cookie());
+        assertEquals(201, created.status(), created.body().toString());
+        String id = data(created).get("id").toString();
+        var login = call("POST", "/api/auth/login", Map.of("orgCode", code, "phone", "9123456782", "pin", "112233"), null);
+        assertEquals(200, login.status(), login.body().toString());
+        String day = data(call("GET", "/api/attendance/dashboard", null, login.cookie())).get("date").toString();
+
+        assertEquals(200, call("PUT", "/api/admin/attendance/employees/" + id + "/active", Map.of("active", false), admin.cookie()).status());
+        var listed = (List<Map<String, Object>>) call("GET", "/api/admin/attendance/employees", null, admin.cookie()).body().get("data");
+        assertEquals(false, listed.stream().filter(e -> id.equals(e.get("id").toString())).findFirst().orElseThrow().get("active"));
+        assertNotEquals(200, call("POST", "/api/auth/login", Map.of("orgCode", code, "phone", "9123456782", "pin", "112233"), null).status());
+        var team = (List<Map<String, Object>>) data(call("GET", "/api/admin/attendance/team?date=" + day, null, admin.cookie())).get("employees");
+        assertEquals(false, team.stream().anyMatch(e -> id.equals(e.get("id").toString())));
+
+        assertEquals(200, call("PUT", "/api/admin/attendance/employees/" + id + "/active", Map.of("active", true), admin.cookie()).status());
+        assertEquals(200, call("POST", "/api/auth/login", Map.of("orgCode", code, "phone", "9123456782", "pin", "112233"), null).status());
+    }
 }

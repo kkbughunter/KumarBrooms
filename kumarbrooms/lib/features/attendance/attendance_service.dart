@@ -47,6 +47,13 @@ class AttendanceService {
   Future<Map<String, dynamic>> dashboard() async => Map<String, dynamic>.from(
         await request('GET', '/api/attendance/dashboard') as Map,
       );
+
+  /// Every employee's day-by-day record for the week starting on [monday].
+  Future<Map<String, dynamic>> weekDetail(DateTime monday) async =>
+      Map<String, dynamic>.from(
+        await request('GET', '/api/attendance/week?date=${dateText(monday)}')
+            as Map,
+      );
   Future<Map<String, dynamic>> punch(
     bool expectedIn, {
     required String expectedDate,
@@ -59,12 +66,26 @@ class AttendanceService {
           'expectedRevision': expectedRevision,
         }) as Map,
       );
+
+  /// An employee's own home page, as the admin may view it (read-only).
+  Future<Map<String, dynamic>> employeeDashboard(String id) async =>
+      Map<String, dynamic>.from(
+        await request('GET', '/api/admin/attendance/employees/$id/dashboard')
+            as Map,
+      );
   Future<List<Map<String, dynamic>>> employees() async =>
       (await request('GET', '/api/admin/attendance/employees') as List)
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
   Future<void> createEmployee(Map<String, dynamic> value) async {
     await request('POST', '/api/admin/attendance/employees', value);
+  }
+
+  /// Deactivated employees cannot sign in and are left out of the team list.
+  Future<void> setEmployeeActive(String id, bool active) async {
+    await request('PUT', '/api/admin/attendance/employees/$id/active', {
+      'active': active,
+    });
   }
 
   Future<void> resetPin(String id, String pin) async {

@@ -20,6 +20,9 @@ public class AttendanceAdminController {
     @GetMapping("/team") public ApiResponse<Map<String,Object>> team(@RequestParam LocalDate date) {
         return ApiResponseFactory.success("Team attendance", service.team(security.getCurrentOrgId(), date));
     }
+    @GetMapping("/employees/{id}/dashboard") public ApiResponse<Map<String,Object>> employeeDashboard(@PathVariable UUID id) {
+        return ApiResponseFactory.success("Employee attendance", service.employeeDashboard(security.getCurrentOrgId(), id));
+    }
     @PutMapping("/employees/{id}/opening") public ApiResponse<Void> opening(@PathVariable UUID id, @Valid @RequestBody AttendanceRequests.Opening value) {
         service.saveOpening(security.getCurrentOrgId(), security.getCurrentUserId(), id, value);
         return ApiResponseFactory.success("Opening count saved", null);
@@ -30,6 +33,10 @@ public class AttendanceAdminController {
     @PostMapping("/employees") @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<AttendanceService.EmployeeView> create(@Valid @RequestBody AttendanceRequests.Employee value) {
         return ApiResponseFactory.success("Employee created", service.createEmployee(security.getCurrentOrgId(), security.getCurrentUserId(), value));
+    }
+    @PutMapping("/employees/{id}/active") public ApiResponse<Void> setActive(@PathVariable UUID id, @Valid @RequestBody AttendanceRequests.Active value) {
+        service.setActive(security.getCurrentOrgId(), id, value.active());
+        return ApiResponseFactory.success(value.active() ? "Employee activated" : "Employee deactivated", null);
     }
     @PutMapping("/employees/{id}/pin") public ApiResponse<Void> reset(@PathVariable UUID id, @Valid @RequestBody AttendanceRequests.Pin value) {
         service.resetPin(security.getCurrentOrgId(), id, value.pin()); return ApiResponseFactory.success("PIN updated", null);

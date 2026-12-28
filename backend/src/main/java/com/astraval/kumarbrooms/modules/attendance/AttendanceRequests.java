@@ -8,6 +8,7 @@ public final class AttendanceRequests {
                            @NotNull @Pattern(regexp="FULL_TIME|PART_TIME") String type,
                            @NotNull @Pattern(regexp="[0-9]{10,15}") String phone,
                            @NotNull @Pattern(regexp="[0-9]{6}") String pin) {}
+    public record Active(@NotNull Boolean active) {}
     public record Pin(@NotNull @Pattern(regexp="[0-9]{6}") String pin) {}
     public record Opening(@Min(2000) @Max(2100) int year, @Min(0) @Max(366) int count,
                           @NotBlank @Size(max=500) String reason) {}

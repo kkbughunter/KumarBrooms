@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/api/api_exception.dart';
 import 'attendance_service.dart';
+import 'attendance_dashboard.dart';
 import 'history_screen.dart';
 
 class EmployeesScreen extends StatefulWidget {
@@ -31,6 +32,46 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
       }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _setActive(Map<String, dynamic> employee, bool active) async {
+    final name = employee['name'].toString();
+    if (!active) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Deactivate $name?'),
+          content: const Text(
+            'They will not be able to sign in, and will leave the team list. Their past attendance is kept.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('No, keep'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Yes, deactivate'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.service.setEmployeeActive(employee['id'].toString(), active);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            active ? '$name can sign in again.' : '$name is deactivated.',
+          ),
+        ),
+      );
+      if (mounted) await _load();
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -75,6 +116,9 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
               ),
             for (final employee in _employees ?? <Map<String, dynamic>>[])
               Card(
+                color: employee['active'] == false
+                    ? colors.surfaceContainerHighest
+                    : null,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -108,35 +152,77 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                                     color: colors.onSurfaceVariant,
                                   ),
                                 ),
+                                if (employee['active'] == false)
+                                  Text(
+                                    'Deactivated. Cannot sign in.',
+                                    style: TextStyle(
+                                      color: colors.error,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.history),
-                            label: const Text('View attendance'),
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => HistoryScreen(
-                                  service: widget.service,
-                                  employee: employee,
+                      if (employee['active'] == false)
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            FilledButton.icon(
+                              icon: const Icon(Icons.person_add_alt_1),
+                              label: const Text('Activate'),
+                              onPressed: () => _setActive(employee, true),
+                            ),
+                          ],
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.visibility_outlined),
+                              label: const Text('View employee page'),
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => AttendanceDashboard(
+                                    service: widget.service,
+                                    name: employee['name'].toString(),
+                                    currentUserId: employee['id'].toString(),
+                                    previewEmployeeId:
+                                        employee['id'].toString(),
+                                    onLogout: () async {},
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.lock_reset),
-                            label: const Text('Reset PIN'),
-                            onPressed: () => _edit(employee),
-                          ),
-                        ],
-                      ),
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.history),
+                              label: const Text('Attendance history'),
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => HistoryScreen(
+                                    service: widget.service,
+                                    employee: employee,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.lock_reset),
+                              label: const Text('Reset PIN'),
+                              onPressed: () => _edit(employee),
+                            ),
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.person_off_outlined),
+                              label: const Text('Deactivate'),
+                              onPressed: () => _setActive(employee, false),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                 ),

@@ -33,9 +33,9 @@ public class AttendanceService {
     private final PasswordEncoder encoder;
     private final Clock clock;
 
-    public record EmployeeView(UUID id, String name, String type, String phone, LocalDate startDate, int openingCount, int openingYear) {}
+    public record EmployeeView(UUID id, String name, String type, String phone, LocalDate startDate, int openingCount, int openingYear, boolean active) {}
     public record Presence(UUID id, String name, String type, boolean in, boolean redThisWeek, int yearUsed, int remaining,
-                           int weeklyRemainingIncidents, int weeklyWaived, LocalDate waivedDate) {}
+                           int weeklyRemainingIncidents, int weeklyWaived, LocalDate waivedDate, List<LocalTime> punches) {}
     public record DayView(LocalDate date, List<LocalTime> punches, String override, AttendanceRules.Result result) {}
 
     public EmployeeView createEmployee(UUID orgId, UUID actor, AttendanceRequests.Employee request) {
@@ -55,12 +55,20 @@ public class AttendanceService {
         return employeeView(user, detail);
     }
     public List<EmployeeView> employees(UUID orgId) {
-        return users.findEmployees(orgId).stream().map(u -> employeeView(u, details.findByUserId(u.getUserId()).orElseThrow())).toList();
+        return users.findAllEmployees(orgId).stream().map(u -> employeeView(u, details.findByUserId(u.getUserId()).orElseThrow())).toList();
     }
     private EmployeeView employeeView(User user, UserDetail detail) {
         int year = LocalDate.now(clock).getYear();
         int opening = openings.findByUserIdAndBalanceYear(user.getUserId(), year).map(AttendanceOpening::getUsedCount).orElse(0);
-        return new EmployeeView(user.getUserId(), detail.getFullName(), user.getEmploymentType(), user.getLoginPhone(), user.getAttendanceStart(), opening, year);
+        return new EmployeeView(user.getUserId(), detail.getFullName(), user.getEmploymentType(), user.getLoginPhone(), user.getAttendanceStart(), opening, year, Boolean.TRUE.equals(user.getIsActive()));
+    }
+    /** Deactivated employees cannot sign in, are left out of the team list, and are signed out at once. */
+    public void setActive(UUID orgId, UUID id, boolean active) {
+        User user = users.lockEmployee(id, orgId).filter(u -> u.getEmploymentType() != null)
+                .orElseThrow(() -> new UserNotFoundException("Employee not found"));
+        user.setIsActive(active);
+        user.setSessionVersion(UUID.randomUUID().toString());
+        users.save(user);
     }
     public void resetPin(UUID orgId, UUID id, String pin) {
         User user = employee(orgId, id, true); user.setPasswordHash(encoder.encode(pin));
@@ -120,7 +128,8 @@ public class AttendanceService {
             LocalDate from = employee.getAttendanceStart().isAfter(yearStart) ? employee.getAttendanceStart() : yearStart;
             for (LocalDate date = from; !date.isAfter(today); date = date.plusDays(1))
                 employeeUsed += waived.contains(date) ? 0 : view(date, byDate.get(date), policy(versions, date, orgId), now).result().bonusCount();
-            presence.add(new Presence(employee.getUserId(), name, employee.getEmploymentType(), present, red, employeeUsed, Math.max(0, current.getAnnualAllowance() - employeeUsed), incidents, weekWaived == null ? 0 : 1, weekWaived));
+            List<LocalTime> todayPunches = row == null ? List.of() : List.copyOf(row.getPunches());
+            presence.add(new Presence(employee.getUserId(), name, employee.getEmploymentType(), present, red, employeeUsed, Math.max(0, current.getAnnualAllowance() - employeeUsed), incidents, weekWaived == null ? 0 : 1, weekWaived, todayPunches));
             if (employee.getUserId().equals(viewer)) {
                 isIn = present; ownDay = view(today, row, current, now);
                 revision = row == null ? 0 : row.getRevision();
@@ -134,6 +143,12 @@ public class AttendanceService {
         result.put("employees", presence); result.put("bonusUsed", used); result.put("bonusLimit", current.getAnnualAllowance());
         result.put("year", today.getYear()); result.put("today", ownDay); result.put("schedule", current.rule(today));
         return result;
+    }
+
+    /** An employee's own home page, loaded by an admin for read-only viewing. Only employees of the admin's organization are found. */
+    public Map<String, Object> employeeDashboard(UUID orgId, UUID employeeId) {
+        employee(orgId, employeeId, false);
+        return dashboard(orgId, employeeId);
     }
 
     public void saveOpening(UUID orgId, UUID actor, UUID id, AttendanceRequests.Opening value) {
@@ -204,6 +219,56 @@ public class AttendanceService {
                 .thenComparing(e -> e.get("name").toString(), String.CASE_INSENSITIVE_ORDER));
         return Map.of("date", selected, "weekStart", monday, "weekEnd", monday.plusDays(6), "year", selected.getYear(),
                 "allowance", current.getAnnualAllowance(), "employees", team);
+    }
+
+    /** One Monday-to-Sunday week, day by day, for every employee. Defaults to the current week. */
+    public Map<String, Object> week(UUID orgId, LocalDate selected) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
+        LocalDate reference = selected == null ? today : selected;
+        if (reference.isAfter(today) || reference.getYear() < 2000)
+            throw new IllegalArgumentException("Choose a week from 2000 through this week");
+        LocalDate monday = reference.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate sunday = monday.plusDays(6);
+        var policies = settings.findByOrgIdOrderByEffectiveFromAsc(orgId);
+        var rowsByUser = days.findByOrgIdAndWorkDateBetween(orgId, monday, sunday).stream()
+                .collect(Collectors.groupingBy(AttendanceDay::getUserId, Collectors.toMap(AttendanceDay::getWorkDate, Function.identity())));
+        List<Map<String, Object>> employees = new ArrayList<>();
+        for (User user : users.findEmployees(orgId)) {
+            var rows = rowsByUser.getOrDefault(user.getUserId(), Map.of());
+            Set<LocalDate> waived = waivedDates(user, rows, policies, orgId, monday, sunday, now);
+            List<Map<String, Object>> dayList = new ArrayList<>();
+            int weekly = 0;
+            for (LocalDate date = monday; !date.isAfter(sunday); date = date.plusDays(1)) {
+                if (date.isBefore(user.getAttendanceStart())) continue;
+                boolean future = date.isAfter(today);
+                var r = view(date, rows.get(date), policy(policies, date, orgId), now).result();
+                int count = waived.contains(date) || future ? 0 : r.bonusCount();
+                weekly += count;
+                Map<String, Object> day = new LinkedHashMap<>();
+                day.put("date", date);
+                day.put("punches", rows.get(date) == null ? List.of() : List.copyOf(rows.get(date).getPunches()));
+                day.put("status", r.status());
+                day.put("late", r.late());
+                day.put("leave", r.leave());
+                day.put("count", count);
+                day.put("waived", waived.contains(date));
+                day.put("future", future);
+                dayList.add(day);
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", user.getUserId());
+            item.put("name", details.findByUserId(user.getUserId()).map(UserDetail::getFullName).orElse("Employee"));
+            item.put("weeklyUsed", weekly);
+            item.put("days", dayList);
+            employees.add(item);
+        }
+        employees.sort(Comparator.comparing(e -> e.get("name").toString(), String.CASE_INSENSITIVE_ORDER));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("weekStart", monday); result.put("weekEnd", sunday);
+        result.put("currentWeek", monday.equals(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))));
+        result.put("employees", employees);
+        return result;
     }
 
     private Set<LocalDate> waivedDates(User user, Map<LocalDate, AttendanceDay> rows,

@@ -32,6 +32,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("SELECT u FROM User u WHERE u.org.orgId = :orgId AND u.employmentType IS NOT NULL AND u.isActive = true ORDER BY u.createdAt")
     List<User> findEmployees(@Param("orgId") UUID orgId);
 
+    /** Active and deactivated employees, for the admin's employee list. */
+    @Query("SELECT u FROM User u WHERE u.org.orgId = :orgId AND u.employmentType IS NOT NULL ORDER BY u.createdAt")
+    List<User> findAllEmployees(@Param("orgId") UUID orgId);
+
     @Query("SELECT COUNT(u) > 0 FROM User u WHERE u.org.orgId = :orgId AND u.loginPhone = :phone")
     boolean phoneExists(@Param("orgId") UUID orgId, @Param("phone") String phone);
 

@@ -13,6 +13,7 @@ class AttendanceDashboard extends StatefulWidget {
     required this.onLogout,
     this.admin = false,
     this.currentUserId,
+    this.previewEmployeeId,
   });
   final AttendanceService service;
   final String name;
@@ -21,6 +22,10 @@ class AttendanceDashboard extends StatefulWidget {
 
   /// The signed-in person's id, used to mark their own row in the team list.
   final String? currentUserId;
+
+  /// Set by an admin to see one employee's own page. The page is read-only:
+  /// only the employee can check in or request leave from their own login.
+  final String? previewEmployeeId;
   @override
   State<AttendanceDashboard> createState() => _AttendanceDashboardState();
 }
@@ -34,6 +39,8 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
   ApiException? _actionError;
   bool _busy = false, _refreshing = false;
   Timer? _timer;
+
+  bool get _previewing => widget.previewEmployeeId != null;
 
   bool get _sessionEnded =>
       (_loadError?.sessionEnded ?? false) ||
@@ -63,7 +70,9 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
     if (_busy || _refreshing) return;
     _refreshing = true;
     try {
-      final data = await widget.service.dashboard();
+      final data = _previewing
+          ? await widget.service.employeeDashboard(widget.previewEmployeeId!)
+          : await widget.service.dashboard();
       if (mounted) {
         setState(() {
           _data = data;
@@ -78,7 +87,9 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
   }
 
   Future<void> _punch() async {
-    if (_busy || _refreshing || _data == null || _sessionEnded) return;
+    if (_busy || _refreshing || _data == null || _sessionEnded || _previewing) {
+      return;
+    }
     setState(() {
       _busy = true;
       _actionError = null;
@@ -165,18 +176,21 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
     final punches = ((data?['today'] as Map?)?['punches'] as List? ?? []);
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.admin ? 'Home' : 'Kumar Brooms'),
+        title: widget.admin
+            ? const Text('Home')
+            : _EmployeeTitle(name: widget.name, data: data),
         actions: [
           IconButton(
             tooltip: 'Refresh',
             onPressed: _busy ? null : _load,
             icon: const Icon(Icons.refresh),
           ),
-          TextButton.icon(
-            onPressed: _busy ? null : _confirmLogout,
-            icon: const Icon(Icons.logout),
-            label: const Text('Sign out'),
-          ),
+          if (!_previewing)
+            TextButton.icon(
+              onPressed: _busy ? null : _confirmLogout,
+              icon: const Icon(Icons.logout),
+              label: const Text('Sign out'),
+            ),
           const SizedBox(width: 4),
         ],
       ),
@@ -192,35 +206,32 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      widget.name,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    if (data != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                          'Today: ${displayDate(data['date'])}  •  India time'),
-                    ],
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.event_available_outlined),
-                        label: Text(
-                          widget.admin ? 'Leave requests' : 'Request leave',
+                    if (_previewing)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: colors.secondaryContainer,
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        onPressed: () async {
-                          await Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => LeaveRequestsScreen(
-                                service: widget.service,
-                                admin: widget.admin,
-                              ),
-                            ),
-                          );
-                          if (mounted) await _load();
-                        },
+                        child: Text(
+                          'Admin view. Only ${widget.name} can check in.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: colors.onSecondaryContainer),
+                        ),
                       ),
-                    ),
+                    if (widget.admin) ...[
+                      Text(
+                        widget.name,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      if (data != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Today: ${displayDate(data['date'])}  •  India time',
+                        ),
+                      ],
+                    ],
                     if (_sessionEnded)
                       _Notice(
                         color: colors.errorContainer,
@@ -253,7 +264,9 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
                               backgroundColor:
                                   inside ? const Color(0xFFB85C24) : null,
                             ),
-                            onPressed: _busy || _sessionEnded ? null : _punch,
+                            onPressed: _busy || _sessionEnded || _previewing
+                                ? null
+                                : _punch,
                             child: _busy
                                 ? const CircularProgressIndicator()
                                 : Column(
@@ -301,38 +314,46 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
                             ),
                           ),
                         ),
-                      const SizedBox(height: 16),
-                      Center(
-                        child: Text(
-                          'Leave used: ${data['bonusUsed']} / ${data['bonusLimit']}',
-                          style: const TextStyle(fontSize: 18),
-                        ),
-                      ),
                     ],
                     const SizedBox(height: 24),
-                    Text(
-                      'Team • $insideCount IN / ${employees.length - insideCount} OUT',
-                      style: Theme.of(context).textTheme.titleMedium,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Team • $insideCount IN / ${employees.length - insideCount} OUT',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        if (!_previewing)
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.event_available_outlined),
+                            label: Text(
+                              widget.admin ? 'Leave requests' : 'Leave Request',
+                            ),
+                            onPressed: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => LeaveRequestsScreen(
+                                    service: widget.service,
+                                    admin: widget.admin,
+                                  ),
+                                ),
+                              );
+                              if (mounted) await _load();
+                            },
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     if (employees.isEmpty && data != null)
                       const Text('No employees yet.'),
                     for (final employee in employees)
-                      EmployeeCard(
+                      _TeamMember(
+                        key: ValueKey('member-${employee['id']}'),
                         employee: employee,
                         isMe: widget.currentUserId != null &&
                             employee['id'].toString() == widget.currentUserId,
                       ),
-                    if (employees.isNotEmpty) ...[
-                      const SizedBox(height: 20),
-                      Text(
-                        'Team this week',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      for (final employee in employees)
-                        _WeekCard(employee: employee),
-                    ],
                   ],
                 ),
               ),
@@ -342,6 +363,29 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
       ),
     );
   }
+}
+
+/// App bar for an employee: name, and this year's late/leave total against the allowance.
+class _EmployeeTitle extends StatelessWidget {
+  const _EmployeeTitle({required this.name, required this.data});
+
+  final String name;
+  final Map<String, dynamic>? data;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(name, overflow: TextOverflow.ellipsis),
+          if (data != null)
+            Text(
+              '${data!['year']} late: ${data!['bonusUsed']}/${data!['bonusLimit']}',
+              style:
+                  const TextStyle(fontSize: 14, fontWeight: FontWeight.normal),
+            ),
+        ],
+      );
 }
 
 class _Notice extends StatelessWidget {
@@ -372,41 +416,79 @@ class _Notice extends StatelessWidget {
       );
 }
 
-class _WeekCard extends StatelessWidget {
-  const _WeekCard({required this.employee});
+/// One person in the team list. Shows name and IN/OUT; tap to see today's times.
+class _TeamMember extends StatefulWidget {
+  const _TeamMember({super.key, required this.employee, required this.isMe});
 
   final Map employee;
+  final bool isMe;
+
+  @override
+  State<_TeamMember> createState() => _TeamMemberState();
+}
+
+class _TeamMemberState extends State<_TeamMember> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => EmployeeCard(
+        employee: widget.employee,
+        isMe: widget.isMe,
+        expanded: _open,
+        onTap: () => setState(() => _open = !_open),
+        details: _open
+            ? _TodayTimes(
+                punches: widget.employee['punches'] as List? ?? const [],
+                late: widget.employee['redThisWeek'] == true,
+              )
+            : null,
+      );
+}
+
+/// Today's IN and OUT times for one person, in the order they were pressed.
+class _TodayTimes extends StatelessWidget {
+  const _TodayTimes({required this.punches, required this.late});
+
+  final List punches;
+  final bool late;
 
   @override
   Widget build(BuildContext context) {
-    final red = employee['redThisWeek'] == true;
-    final days = (employee['weeklyRemainingIncidents'] as num?)?.toInt() ?? 1;
-    final waived = (employee['weeklyWaived'] as num? ?? 0) > 0;
-    final redText = Colors.red.shade700;
-    return Card(
-      color: red ? const Color(0xFFFFE8E8) : null,
-      child: ListTile(
-        leading: Icon(
-          red ? Icons.warning_amber_rounded : Icons.check_circle_outline,
-          color: red ? redText : const Color(0xFF176C36),
-        ),
-        title: Text(
-          employee['name'].toString(),
-          style: TextStyle(
-            color: red ? redText : null,
-            fontWeight: FontWeight.w600,
+    final colors = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (punches.isEmpty)
+          Text(
+            'No check in today yet',
+            style: TextStyle(color: colors.onSurfaceVariant),
           ),
-        ),
-        subtitle: Text(
-          red ? 'Late or leave: ${dayCount(days)}' : 'On time this week',
-        ),
-        trailing: waived
-            ? Text(
-                'Sunday work\nremoved 1 day\non ${displayDate(employee['waivedDate'])}',
-                textAlign: TextAlign.end,
-              )
-            : null,
-      ),
+        for (var i = 0; i < punches.length; i++)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Text(
+                '${i.isEven ? 'IN' : 'OUT'} ${timeText(punches[i])}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        if (late)
+          Text(
+            'Late or leave this week',
+            style: TextStyle(
+              color: Colors.red.shade700,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+      ],
     );
   }
 }
