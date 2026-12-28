@@ -8,10 +8,9 @@ class AttendanceService {
     bool admin = false,
   }) async =>
       (await request(
-                'GET',
-                '/api/${admin ? 'admin/' : ''}attendance/leave-requests',
-              )
-              as List)
+        'GET',
+        '/api/${admin ? 'admin/' : ''}attendance/leave-requests',
+      ) as List)
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
   Future<void> requestLeave(DateTime date, String type, String reason) async {
@@ -46,20 +45,20 @@ class AttendanceService {
   }
 
   Future<Map<String, dynamic>> dashboard() async => Map<String, dynamic>.from(
-    await request('GET', '/api/attendance/dashboard') as Map,
-  );
+        await request('GET', '/api/attendance/dashboard') as Map,
+      );
   Future<Map<String, dynamic>> punch(
     bool expectedIn, {
     required String expectedDate,
     required int expectedRevision,
-  }) async => Map<String, dynamic>.from(
-    await request('POST', '/api/attendance/punch', {
+  }) async =>
+      Map<String, dynamic>.from(
+        await request('POST', '/api/attendance/punch', {
           'expectedIn': expectedIn,
           'expectedDate': expectedDate,
           'expectedRevision': expectedRevision,
-        })
-        as Map,
-  );
+        }) as Map,
+      );
   Future<List<Map<String, dynamic>>> employees() async =>
       (await request('GET', '/api/admin/attendance/employees') as List)
           .map((e) => Map<String, dynamic>.from(e as Map))
@@ -77,10 +76,9 @@ class AttendanceService {
   Future<Map<String, dynamic>> team(DateTime date) async =>
       Map<String, dynamic>.from(
         await request(
-              'GET',
-              '/api/admin/attendance/team?date=${dateText(date)}',
-            )
-            as Map,
+          'GET',
+          '/api/admin/attendance/team?date=${dateText(date)}',
+        ) as Map,
       );
 
   Future<void> saveOpening(
@@ -97,8 +95,8 @@ class AttendanceService {
   }
 
   Future<Map<String, dynamic>> settings() async => Map<String, dynamic>.from(
-    await request('GET', '/api/admin/attendance/settings') as Map,
-  );
+        await request('GET', '/api/admin/attendance/settings') as Map,
+      );
   Future<List<Map<String, dynamic>>> settingsHistory() async =>
       (await request('GET', '/api/admin/attendance/settings/history') as List)
           .map((e) => Map<String, dynamic>.from(e as Map))
@@ -111,10 +109,12 @@ class AttendanceService {
     String id,
     String from,
     String to,
-  ) async => Map<String, dynamic>.from(
-    await request('GET', '/api/admin/attendance/history/$id?from=$from&to=$to')
-        as Map,
-  );
+  ) async =>
+      Map<String, dynamic>.from(
+        await request(
+                'GET', '/api/admin/attendance/history/$id?from=$from&to=$to')
+            as Map,
+      );
   Future<void> correct(
     String id,
     String date,
@@ -133,22 +133,55 @@ DateTime businessToday() {
 
 String readableStatus(Object? value) =>
     (value?.toString() ?? '').replaceAll('_', ' ').toLowerCase();
+
+/// Day result shown to people, e.g. HALF_DAY -> "Half-day leave".
+String attendanceStatusLabel(Object? value) {
+  switch (value?.toString()) {
+    case 'PRESENT':
+      return 'Present';
+    case 'LATE':
+      return 'Late';
+    case 'HALF_DAY':
+      return 'Half-day leave';
+    case 'FULL_DAY':
+      return 'Full-day leave';
+    case 'OFF_DAY':
+      return 'Day off';
+    default:
+      final text = readableStatus(value);
+      return text.isEmpty ? '--' : text[0].toUpperCase() + text.substring(1);
+  }
+}
+
+/// Leave request state, written so an employee knows whether to wait.
+String leaveStatusLabel(Object? value) {
+  switch (value?.toString()) {
+    case 'PENDING':
+      return 'Waiting for answer';
+    case 'APPROVED':
+      return 'Approved';
+    case 'REJECTED':
+      return 'Not approved';
+    default:
+      return readableStatus(value);
+  }
+}
+
+String dayCount(int count) => count == 1 ? '1 day' : '$count days';
 String timeText(Object? value) {
   if (value == null) return '--:--:--';
   final parts = value.toString().split(':');
   if (parts.length < 2) return '--:--:--';
   final hour = int.tryParse(parts[0]);
   if (hour == null || hour < 0 || hour > 23) return '--:--:--';
-  final second = parts.length > 2
-      ? parts[2].split('.').first.padLeft(2, '0')
-      : '00';
+  final second =
+      parts.length > 2 ? parts[2].split('.').first.padLeft(2, '0') : '00';
   return '${(hour % 12 == 0 ? 12 : hour % 12).toString().padLeft(2, '0')}:${parts[1].padLeft(2, '0')}:$second ${hour < 12 ? 'AM' : 'PM'}';
 }
 
 String displayDate(Object? value) {
-  final date = value is DateTime
-      ? value
-      : DateTime.tryParse(value?.toString() ?? '');
+  final date =
+      value is DateTime ? value : DateTime.tryParse(value?.toString() ?? '');
   if (date == null) return '--';
   return '${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}';
 }

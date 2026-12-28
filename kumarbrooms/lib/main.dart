@@ -8,6 +8,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final apiClient = await ApiClient.create();
   final authService = AuthService(apiClient);
-  await authService.restoreSession();
+  // The splash screen restores the saved sign-in, so the first screen shows
+  // immediately instead of a blank page while the network is checked.
   runApp(KumarBroomsApp(authService: authService));
 }

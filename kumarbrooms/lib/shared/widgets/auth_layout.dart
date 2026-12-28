@@ -9,7 +9,7 @@ class AuthLayout extends StatelessWidget {
   });
 
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final Widget child;
 
   @override
@@ -50,12 +50,14 @@ class AuthLayout extends StatelessWidget {
                               ?.copyWith(
                                 fontWeight: FontWeight.w700,
                               )),
-                      const SizedBox(height: 8),
-                      Text(subtitle,
-                          style:
-                              Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  )),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 8),
+                        Text(subtitle!,
+                            style:
+                                Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    )),
+                      ],
                       const SizedBox(height: 28),
                       child,
                     ],

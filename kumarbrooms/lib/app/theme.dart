@@ -8,10 +8,21 @@ abstract final class AppTheme {
       brightness: Brightness.light,
       surface: const Color(0xFFF7F8F3),
     );
+    // Staff read the screens at a glance, so body text is larger than the
+    // Material defaults. Sizes are minimums; the system text scale still applies.
+    final base = ThemeData(useMaterial3: true, colorScheme: scheme).textTheme;
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
+      textTheme: base.copyWith(
+        bodyLarge: base.bodyLarge?.copyWith(fontSize: 18),
+        bodyMedium: base.bodyMedium?.copyWith(fontSize: 16),
+        bodySmall: base.bodySmall?.copyWith(fontSize: 14),
+        titleMedium: base.titleMedium?.copyWith(fontSize: 18),
+        titleLarge: base.titleLarge?.copyWith(fontSize: 22),
+        labelLarge: base.labelLarge?.copyWith(fontSize: 17),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,

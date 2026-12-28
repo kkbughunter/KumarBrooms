@@ -52,9 +52,8 @@ class _TeamHistoryScreenState extends State<TeamHistoryScreen> {
       Duration(days: direction * (widget.report ? 7 : 1)),
     );
     setState(
-      () => _date = candidate.isAfter(businessToday())
-          ? businessToday()
-          : candidate,
+      () => _date =
+          candidate.isAfter(businessToday()) ? businessToday() : candidate,
     );
     await _load();
   }
@@ -87,31 +86,31 @@ class _TeamHistoryScreenState extends State<TeamHistoryScreen> {
   }
 
   Widget _metrics(Map row) => Wrap(
-    spacing: 12,
-    runSpacing: 10,
-    children: [
-      for (final item in {
-        'Late recorded': row['weeklyLate'],
-        'Full leave': row['weeklyFullLeave'],
-        'Half leave': row['weeklyHalfLeave'],
-        'Week used': row['weeklyUsed'],
-        'Waived': row['weeklyWaived'] ?? 0,
-        'Year used': row['yearUsed'],
-        'Available': row['remaining'],
-      }.entries)
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .65),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            '${item.key}: ${item.value}',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-    ],
-  );
+        spacing: 12,
+        runSpacing: 10,
+        children: [
+          for (final item in {
+            'Late': row['weeklyLate'],
+            'Full-day leave': row['weeklyFullLeave'],
+            'Half-day leave': row['weeklyHalfLeave'],
+            'Leave this week': row['weeklyUsed'],
+            'Sunday work removed': row['weeklyWaived'] ?? 0,
+            'Leave this year': row['yearUsed'],
+            'Days left': row['remaining'],
+          }.entries)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .65),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '${item.key}: ${item.value}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -152,8 +151,7 @@ class _TeamHistoryScreenState extends State<TeamHistoryScreen> {
             children: [
               IconButton(
                 tooltip: widget.report ? 'Previous week' : 'Previous day',
-                onPressed:
-                    _loading ||
+                onPressed: _loading ||
                         !_date.isAfter(DateTime(2000, 1, widget.report ? 7 : 1))
                     ? null
                     : () => _move(-1),
@@ -216,10 +214,15 @@ class _TeamHistoryScreenState extends State<TeamHistoryScreen> {
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Text(
-                          'Through ${displayDate(_data?['date'])} • IST\nWeek used counts each date once. Year used includes opening counts, late and leave.',
+                          'Up to ${displayDate(_data?['date'])}. Each date is counted only once.\nLeave this year includes starting counts, late and leave.',
                         ),
                       ),
                     ],
+                    if (!widget.report && rows.isNotEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: Text('Tap a name to correct that day.'),
+                      ),
                     if (rows.isEmpty) const Center(child: Text('No employees')),
                     for (final row in rows)
                       EmployeeCard(
@@ -235,19 +238,19 @@ class _TeamHistoryScreenState extends State<TeamHistoryScreen> {
                                   const SizedBox(height: 8),
                                   Text(
                                     row['redThisWeek'] == true
-                                        ? 'Week: ${row['weeklyRemainingIncidents']} late / leave day(s) remain'
-                                        : 'Week: no late / leave',
+                                        ? 'This week: late or leave for ${dayCount((row['weeklyRemainingIncidents'] as num?)?.toInt() ?? 0)}'
+                                        : 'This week: on time',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                   if (row['waivedDate'] != null)
                                     Text(
-                                      'Sunday waiver: ${displayDate(row['waivedDate'])}',
+                                      'Sunday work removed 1 day on ${displayDate(row['waivedDate'])}',
                                     ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    'Opening: ${row['openingCount']} • Recorded leave this year: ${row['yearLeave']}',
+                                    'Starting count: ${row['openingCount']}  •  Leave recorded this year: ${row['yearLeave']}',
                                   ),
                                 ],
                               )
@@ -271,7 +274,7 @@ class _TeamHistoryScreenState extends State<TeamHistoryScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          readableStatus((day['result'] as Map?)?['status']),
+          attendanceStatusLabel((day['result'] as Map?)?['status']),
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 6),

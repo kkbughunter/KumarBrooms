@@ -72,8 +72,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthLayout(
-      title: 'Create your workspace',
-      subtitle: 'Your first account becomes the organization administrator.',
+      title: 'Create your organization',
+      subtitle:
+          'You will be the admin. Employees sign in with their phone and PIN.',
       child: Form(
         key: _formKey,
         child: Column(
@@ -99,7 +100,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ],
               decoration: const InputDecoration(
                 labelText: 'Organization code',
-                helperText: 'Lowercase letters, numbers, - or _',
+                helperText: 'Small letters, numbers, - or _ (no spaces)',
                 prefixIcon: Icon(Icons.tag),
               ),
               validator: (value) {
@@ -140,14 +141,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
               controller: _phone,
               keyboardType: TextInputType.phone,
               textInputAction: TextInputAction.next,
+              // Same rule as the employee login: digits only, so no spaces or "+".
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(15),
+              ],
               decoration: const InputDecoration(
                 labelText: 'Phone number',
+                helperText: '10 to 15 digits, no spaces',
                 prefixIcon: Icon(Icons.phone_outlined),
               ),
               validator: (value) =>
                   RegExp(r'^[0-9]{10,15}$').hasMatch(value?.trim() ?? '')
-                  ? null
-                  : 'Enter 10–15 digits',
+                      ? null
+                      : 'Enter 10 to 15 digits',
             ),
             const SizedBox(height: 14),
             TextFormField(
@@ -201,8 +208,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
               onPressed: _submitting
                   ? null
                   : () => Navigator.of(
-                      context,
-                    ).pushReplacementNamed(AppRoutes.login),
+                        context,
+                      ).pushReplacementNamed(AppRoutes.login),
               child: const Text('Already have an account? Sign in'),
             ),
           ],

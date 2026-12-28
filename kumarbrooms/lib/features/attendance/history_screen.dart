@@ -78,12 +78,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
     if (changed == true && mounted) await _load();
   }
 
+  Widget? _dayTrailing(Map day, Set<Object?> waivedDates) {
+    if (waivedDates.contains(day['date'])) {
+      return const Text(
+        'Sunday work\nremoved 1 day',
+        textAlign: TextAlign.end,
+      );
+    }
+    final bonus = ((day['result'] as Map)['bonusCount'] as num?)?.toInt() ?? 0;
+    return bonus == 0 ? null : Text('Uses ${dayCount(bonus)}');
+  }
+
   @override
   Widget build(BuildContext context) {
     final days = (_data?['days'] as List? ?? []).cast<Map>().toList().reversed;
     final waivedDates = (_data?['waivedDates'] as List? ?? []).toSet();
-    final used =
-        _data?['netUsed'] ??
+    final used = _data?['netUsed'] ??
         days.fold<int>(
           0,
           (sum, day) => sum + ((day['result'] as Map)['bonusCount'] as int),
@@ -100,12 +110,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            '$used bonus-leave days used in this period',
+            'Leave days used in this period: $used',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 12),
           const Text(
-            'Tap a date to adjust IN/OUT times or mark leave. Today’s attendance is provisional until the shift ends.',
+            'Tap a day to change its times. Today is not final until the shift ends.',
           ),
           if (_loading) const LinearProgressIndicator(),
           if (_error != null) ...[
@@ -122,37 +132,31 @@ class _HistoryScreenState extends State<HistoryScreen> {
               Card(
                 child: ListTile(
                   title: Text(
-                    '${displayDate(day['date'])} • ${readableStatus((day['result'] as Map)['status'])}',
+                    '${displayDate(day['date'])}  •  ${attendanceStatusLabel((day['result'] as Map)['status'])}',
                   ),
                   subtitle: Text(
                     (day['punches'] as List).isEmpty
                         ? 'No punches'
                         : [
-                            for (
-                              int i = 0;
-                              i < (day['punches'] as List).length;
-                              i++
-                            )
+                            for (int i = 0;
+                                i < (day['punches'] as List).length;
+                                i++)
                               '${i.isEven ? 'IN' : 'OUT'} ${timeText(day['punches'][i])}',
                           ].join('  →  '),
                   ),
-                  trailing: Text(
-                    waivedDates.contains(day['date'])
-                        ? 'Sunday waiver'
-                        : '+${(day['result'] as Map)['bonusCount']} day',
-                  ),
+                  trailing: _dayTrailing(day, waivedDates),
                   onTap: () => _edit(Map<String, dynamic>.from(day)),
                 ),
               ),
           const SizedBox(height: 24),
           Text(
-            'Correction history',
+            'Changes made',
             style: Theme.of(context).textTheme.titleLarge,
           ),
           if ((_data?['audits'] as List? ?? []).isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
-              child: Text('No corrections in this period.'),
+              child: Text('No changes in this period.'),
             ),
           for (final audit in _data?['audits'] as List? ?? [])
             Card(
@@ -162,14 +166,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${displayDate(audit['workDate'])} • ${audit['reason']}',
+                      displayDate(audit['workDate']),
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
+                    Text('Reason: ${audit['reason']}'),
                     Text('Before: ${displayAuditValue(audit['beforeValue'])}'),
                     Text('After: ${displayAuditValue(audit['afterValue'])}'),
                     Text(
-                      'Changed ${displayInstant(audit['changedAt'])}\nAdmin ${audit['actorId']}',
+                      'Changed ${displayInstant(audit['changedAt'])} by an admin',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -242,7 +247,7 @@ class _CorrectionScreenState extends State<CorrectionScreen> {
     if (!_form.currentState!.validate()) return;
     for (int i = 1; i < _punches.length; i++) {
       if (_punches[i].compareTo(_punches[i - 1]) <= 0) {
-        setState(() => _error = 'Punches must be in increasing time order');
+        setState(() => _error = 'Times must go from earliest to latest.');
         return;
       }
     }
@@ -270,101 +275,102 @@ class _CorrectionScreenState extends State<CorrectionScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('Adjust ${displayDate(widget.day['date'])}')),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 650),
-        child: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Text(
-                widget.employee['name'].toString(),
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Times alternate IN, OUT, IN, OUT. Removing a time changes the labels after it. An odd number of punches leaves the employee checked in for that date.',
-              ),
-              for (int i = 0; i < _punches.length; i++)
-                ListTile(
-                  title: Text(
-                    '${i.isEven ? 'IN' : 'OUT'} ${timeText(_punches[i])}',
+        appBar:
+            AppBar(title: Text('Adjust ${displayDate(widget.day['date'])}')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 650),
+            child: Form(
+              key: _form,
+              child: ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  Text(
+                    widget.employee['name'].toString(),
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                  onTap: _busy ? null : () => _time(i),
-                  trailing: IconButton(
-                    tooltip: 'Remove punch',
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() => _punches.removeAt(i)),
-                    icon: const Icon(Icons.delete_outline),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Times go IN, OUT, IN, OUT in order. Tap a time to change it. Tap the bin to remove it. If the last time is IN, the employee is still checked in.',
                   ),
-                ),
-              OutlinedButton.icon(
-                onPressed: _busy || _punches.length >= 100 ? null : _time,
-                icon: const Icon(Icons.add),
-                label: Text(
-                  'Add ${_punches.length.isEven ? 'IN' : 'OUT'} time',
-                ),
-              ),
-              const SizedBox(height: 20),
-              DropdownButtonFormField<String>(
-                initialValue: _override,
-                decoration: const InputDecoration(
-                  labelText: 'Attendance adjustment',
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'AUTO',
-                    child: Text('Calculate from times'),
+                  for (int i = 0; i < _punches.length; i++)
+                    ListTile(
+                      title: Text(
+                        '${i.isEven ? 'IN' : 'OUT'} ${timeText(_punches[i])}',
+                      ),
+                      onTap: _busy ? null : () => _time(i),
+                      trailing: IconButton(
+                        tooltip: 'Remove this time',
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() => _punches.removeAt(i)),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: _busy || _punches.length >= 100 ? null : _time,
+                    icon: const Icon(Icons.add),
+                    label: Text(
+                      'Add ${_punches.length.isEven ? 'IN' : 'OUT'} time',
+                    ),
                   ),
-                  DropdownMenuItem(
-                    value: 'PRESENT',
-                    child: Text('Present / excuse bonus deduction'),
+                  const SizedBox(height: 20),
+                  DropdownButtonFormField<String>(
+                    initialValue: _override,
+                    decoration: const InputDecoration(labelText: 'Day result'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'AUTO',
+                        child: Text('Automatic (from the times)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'PRESENT',
+                        child: Text('Present (no leave used)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'HALF_DAY',
+                        child: Text('Half-day leave (uses 1 leave day)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'FULL_DAY',
+                        child: Text('Full-day leave (uses 1 leave day)'),
+                      ),
+                    ],
+                    onChanged:
+                        _busy ? null : (v) => setState(() => _override = v!),
                   ),
-                  DropdownMenuItem(
-                    value: 'HALF_DAY',
-                    child: Text('Half-day leave (1 bonus day)'),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'The times decide IN and OUT. This choice only changes leave counting. Off days never use leave.',
                   ),
-                  DropdownMenuItem(
-                    value: 'FULL_DAY',
-                    child: Text('Full-day leave (1 bonus day)'),
+                  const SizedBox(height: 20),
+                  TextFormField(
+                    controller: _reason,
+                    maxLength: 500,
+                    minLines: 2,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'Reason for change',
+                    ),
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? 'Please write why you are changing this'
+                        : null,
+                  ),
+                  if (_error != null)
+                    Text(
+                      _error!,
+                      style:
+                          TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _busy ? null : _save,
+                    child: Text(_busy ? 'Saving…' : 'Save correction'),
                   ),
                 ],
-                onChanged: _busy ? null : (v) => setState(() => _override = v!),
               ),
-              const SizedBox(height: 12),
-              const Text(
-                'The adjustment controls leave counting. IN/OUT status comes from the recorded times. Nonworking days do not consume bonus leave.',
-              ),
-              const SizedBox(height: 20),
-              TextFormField(
-                controller: _reason,
-                maxLength: 500,
-                minLines: 2,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: 'Reason for correction',
-                ),
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? 'A reason is required for the audit history'
-                    : null,
-              ),
-              if (_error != null)
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              const SizedBox(height: 20),
-              FilledButton(
-                onPressed: _busy ? null : _save,
-                child: Text(_busy ? 'Saving…' : 'Save correction'),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 }

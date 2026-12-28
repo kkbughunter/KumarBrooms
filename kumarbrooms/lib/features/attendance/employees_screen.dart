@@ -45,65 +45,107 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Employees')),
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: _edit,
-      icon: const Icon(Icons.person_add_alt_1),
-      label: const Text('Add employee'),
-    ),
-    body: RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
-        children: [
-          if (_error != null) ...[
-            Text(_error!),
-            TextButton(onPressed: _load, child: const Text('Retry')),
-          ],
-          if (_employees == null && _error == null)
-            const Center(child: CircularProgressIndicator()),
-          if (_employees?.isEmpty == true)
-            const Text(
-              'Add employees. They sign in with phone number and PIN.',
-            ),
-          for (final employee in _employees ?? <Map<String, dynamic>>[])
-            Card(
-              child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                title: Text(employee['name'].toString()),
-                subtitle: Text(
-                  '${readableStatus(employee['type'])} • ${employee['phone']}\nAttendance from ${displayDate(employee['startDate'])}',
-                ),
-                isThreeLine: true,
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => HistoryScreen(
-                      service: widget.service,
-                      employee: employee,
-                    ),
-                  ),
-                ),
-                trailing: PopupMenuButton<String>(
-                  onSelected: (_) => _edit(employee),
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(
-                      value: 'pin',
-                      child: Text('Reset login PIN'),
-                    ),
-                  ],
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Employees')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _edit(),
+        icon: const Icon(Icons.person_add_alt_1),
+        label: const Text('Add employee'),
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
+          children: [
+            if (_error != null) ...[
+              Text(_error!, style: TextStyle(color: colors.error)),
+              TextButton(onPressed: _load, child: const Text('Try again')),
+            ],
+            if (_employees == null && _error == null)
+              const Center(child: CircularProgressIndicator()),
+            if (_employees?.isEmpty == true)
+              const Padding(
+                padding: EdgeInsets.only(top: 40),
+                child: Text(
+                  'No employees yet. Tap "Add employee" to add the first one.',
+                  textAlign: TextAlign.center,
                 ),
               ),
-            ),
-          if (_employees?.isNotEmpty == true)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('Tap an employee to view or adjust attendance.'),
-            ),
-        ],
+            for (final employee in _employees ?? <Map<String, dynamic>>[])
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const CircleAvatar(
+                            child: Icon(Icons.person_outline),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  employee['name'].toString(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                Text(
+                                  '${readableStatus(employee['type'])}  •  ${employee['phone']}',
+                                ),
+                                Text(
+                                  'Attendance from ${displayDate(employee['startDate'])}',
+                                  style: TextStyle(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.history),
+                            label: const Text('View attendance'),
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => HistoryScreen(
+                                  service: widget.service,
+                                  employee: employee,
+                                ),
+                              ),
+                            ),
+                          ),
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.lock_reset),
+                            label: const Text('Reset PIN'),
+                            onPressed: () => _edit(employee),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class EmployeeForm extends StatefulWidget {
@@ -122,6 +164,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
   String _type = 'FULL_TIME';
   String? _error;
   bool _busy = false;
+  bool _showPin = false;
   @override
   void dispose() {
     _name.dispose();
@@ -136,6 +179,7 @@ class _EmployeeFormState extends State<EmployeeForm> {
       _busy = true;
       _error = null;
     });
+    final messenger = ScaffoldMessenger.of(context);
     try {
       if (widget.employee == null) {
         await widget.service.createEmployee({
@@ -150,7 +194,18 @@ class _EmployeeFormState extends State<EmployeeForm> {
           _pin.text,
         );
       }
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.employee == null
+                  ? 'Employee added. Give them their phone number and PIN.'
+                  : 'New PIN saved for ${widget.employee!['name']}.',
+            ),
+          ),
+        );
+        Navigator.of(context).pop();
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -159,102 +214,131 @@ class _EmployeeFormState extends State<EmployeeForm> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.employee == null
-            ? 'Create employee'
-            : 'Reset PIN • ${widget.employee!['name']}',
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final employee = widget.employee;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          employee == null ? 'Add employee' : 'Reset PIN',
+        ),
       ),
-    ),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 600),
-        child: Form(
-          key: _form,
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              if (widget.employee == null) ...[
-                TextFormField(
-                  controller: _name,
-                  maxLength: 150,
-                  decoration: const InputDecoration(labelText: 'Employee name'),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Enter a name' : null,
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: _type,
-                  decoration: const InputDecoration(
-                    labelText: 'Employment type',
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: Form(
+            key: _form,
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                if (employee != null) ...[
+                  Text(
+                    employee['name'].toString(),
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'FULL_TIME',
-                      child: Text('Full-time'),
+                  const SizedBox(height: 8),
+                  const Text('Set a new 6-digit PIN and tell it to them.'),
+                  const SizedBox(height: 20),
+                ],
+                if (employee == null) ...[
+                  TextFormField(
+                    controller: _name,
+                    maxLength: 150,
+                    decoration:
+                        const InputDecoration(labelText: 'Employee name'),
+                    validator: (v) =>
+                        v == null || v.trim().isEmpty ? 'Enter a name' : null,
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    initialValue: _type,
+                    decoration: const InputDecoration(
+                      labelText: 'Employment type',
                     ),
-                    DropdownMenuItem(
-                      value: 'PART_TIME',
-                      child: Text('Part-time'),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'FULL_TIME',
+                        child: Text('Full-time'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'PART_TIME',
+                        child: Text('Part-time'),
+                      ),
+                    ],
+                    onChanged: (v) => setState(() => _type = v!),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _phone,
+                    keyboardType: TextInputType.phone,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(15),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Phone number',
+                      helperText:
+                          '10 to 15 digits. Each employee needs their own number.',
                     ),
-                  ],
-                  onChanged: (v) => setState(() => _type = v!),
-                ),
-                const SizedBox(height: 16),
+                    validator: (v) =>
+                        RegExp(r'^[0-9]{10,15}$').hasMatch(v ?? '')
+                            ? null
+                            : 'Enter 10 to 15 digits',
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 TextFormField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
+                  controller: _pin,
+                  obscureText: !_showPin,
+                  keyboardType: TextInputType.number,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(15),
+                    LengthLimitingTextInputFormatter(6),
                   ],
-                  decoration: const InputDecoration(
-                    labelText: 'Phone number',
-                    helperText: '10–15 digits; unique within your organization',
-                  ),
-                  validator: (v) => RegExp(r'^[0-9]{10,15}$').hasMatch(v ?? '')
-                      ? null
-                      : 'Enter 10–15 digits',
-                ),
-                const SizedBox(height: 16),
-              ],
-              TextFormField(
-                controller: _pin,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                decoration: const InputDecoration(
-                  labelText: '6-digit login PIN',
-                  helperText:
-                      'Give this PIN to the employee. Leading zeros are allowed.',
-                ),
-                validator: (v) => RegExp(r'^[0-9]{6}$').hasMatch(v ?? '')
-                    ? null
-                    : 'Enter exactly 6 digits',
-              ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  decoration: InputDecoration(
+                    labelText: '6-digit login PIN',
+                    helperText:
+                        'Tell this PIN to the employee. It can start with 0.',
+                    suffixIcon: IconButton(
+                      tooltip: 'Show or hide PIN',
+                      onPressed: () => setState(() => _showPin = !_showPin),
+                      icon: Icon(
+                        _showPin
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
                     ),
                   ),
+                  validator: (v) => RegExp(r'^[0-9]{6}$').hasMatch(v ?? '')
+                      ? null
+                      : 'Enter exactly 6 digits',
                 ),
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _busy ? null : _save,
-                child: Text(_busy ? 'Saving…' : 'Save employee'),
-              ),
-            ],
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(color: colors.error),
+                    ),
+                  ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _busy ? null : _save,
+                  style:
+                      FilledButton.styleFrom(padding: const EdgeInsets.all(16)),
+                  child: Text(
+                    _busy
+                        ? 'Saving…'
+                        : employee == null
+                            ? 'Save employee'
+                            : 'Save new PIN',
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

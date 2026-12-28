@@ -4,6 +4,7 @@ import '../core/constants.dart';
 import '../features/auth/auth_service.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
+import '../features/auth/splash_screen.dart';
 import '../features/home/admin_home_screen.dart';
 import '../features/home/home_screen.dart';
 import 'routes.dart';
@@ -25,23 +26,19 @@ class KumarBroomsApp extends StatelessWidget {
         child: child!,
       ),
       navigatorKey: _navigatorKey,
-      initialRoute: _initialRoute,
+      initialRoute: AppRoutes.splash,
       onGenerateRoute: _routeFor,
     );
   }
 
   static final _navigatorKey = GlobalKey<NavigatorState>();
 
-  String get _initialRoute {
-    final user = authService.user;
-    if (user == null) return AppRoutes.login;
-    return user.isAdmin ? AppRoutes.adminDashboard : AppRoutes.userDashboard;
-  }
-
   Route<dynamic> _routeFor(RouteSettings settings) {
     final routeName = settings.name ?? AppRoutes.login;
     Widget page;
-    if (routeName == AppRoutes.register) {
+    if (routeName == AppRoutes.splash) {
+      page = SplashScreen(authService: authService);
+    } else if (routeName == AppRoutes.register) {
       page = RegisterScreen(authService: authService);
     } else if (routeName == AppRoutes.adminDashboard &&
         authService.user?.isAdmin == true) {

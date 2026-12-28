@@ -43,8 +43,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'sundayLunchMinutes',
       'sundayPermissionMinutes',
     ]) {
-      _numbers.putIfAbsent(key, TextEditingController.new).text = settings[key]
-          .toString();
+      _numbers.putIfAbsent(key, TextEditingController.new).text =
+          settings[key].toString();
     }
   }
 
@@ -113,50 +113,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _number(String key, String label, int max, {int min = 0}) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: TextFormField(
-      controller: _numbers[key],
-      keyboardType: TextInputType.number,
-      decoration: InputDecoration(labelText: label),
-      validator: (v) {
-        final n = int.tryParse(v ?? '');
-        return n == null || n < min || n > max ? 'Enter $min–$max' : null;
-      },
-    ),
-  );
+        padding: const EdgeInsets.only(bottom: 16),
+        child: TextFormField(
+          controller: _numbers[key],
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: label),
+          validator: (v) {
+            final n = int.tryParse(v ?? '');
+            return n == null || n < min || n > max ? 'Enter $min–$max' : null;
+          },
+        ),
+      );
   Widget _schedule(String prefix, String title) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
-          for (final entry in {
-            'In': 'Check-in time',
-            'Out': 'Check-out time',
-            'LunchStart': 'Lunch window starts',
-            'LunchEnd': 'Lunch window ends',
-          }.entries)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(entry.value),
-              trailing: TextButton(
-                onPressed: _busy ? null : () => _time('$prefix${entry.key}'),
-                child: Text(timeText(_settings!['$prefix${entry.key}'])),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              for (final entry in {
+                'In': 'Work starts at',
+                'Out': 'Work ends at',
+                'LunchStart': 'Lunch can start from',
+                'LunchEnd': 'Lunch must end by',
+              }.entries)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(entry.value),
+                  trailing: TextButton(
+                    onPressed:
+                        _busy ? null : () => _time('$prefix${entry.key}'),
+                    child: Text(timeText(_settings!['$prefix${entry.key}'])),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              _number(
+                  '${prefix}LunchMinutes', 'Lunch break length (minutes)', 720),
+              _number(
+                '${prefix}PermissionMinutes',
+                'Short outing time per day (minutes)',
+                720,
               ),
-            ),
-          const SizedBox(height: 12),
-          _number('${prefix}LunchMinutes', 'Lunch duration (minutes)', 720),
-          _number(
-            '${prefix}PermissionMinutes',
-            'Permission per day (minutes)',
-            720,
+            ],
           ),
-        ],
-      ),
-    ),
-  );
+        ),
+      );
   @override
   Widget build(BuildContext context) {
     const labels = [
@@ -169,7 +171,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'Sunday',
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Schedule & attendance rules')),
+      appBar: AppBar(title: const Text('Work schedule')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 700),
@@ -194,11 +196,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const Center(child: CircularProgressIndicator()),
                 if (_settings != null) ...[
                   const Text(
-                    'All times use India time. Changes apply from the selected date; earlier attendance keeps its original schedule.',
+                    'All times are India time. A change starts on the date you pick. Earlier dates keep their old times.',
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Effective from'),
+                    title: const Text('New rules start on'),
                     trailing: TextButton(
                       onPressed: _busy
                           ? null
@@ -247,7 +249,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 16),
                   _number(
                     'annualAllowance',
-                    'Annual bonus-leave allowance (days)',
+                    'Leave days per year',
                     366,
                     min: 1,
                   ),
@@ -257,12 +259,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
                     child: Text(
-                      'Late, half-day and full-day leave each use 1 day, maximum once per date. One lunch break is allowed. Other breaks and excess lunch use permission time.',
+                      'A late arrival, half day or full day uses 1 leave day. Only 1 per date. One lunch break is free. Other breaks use the short outing time.',
                     ),
                   ),
                   FilledButton(
                     onPressed: _busy ? null : _save,
-                    child: Text(_busy ? 'Saving…' : 'Save rules'),
+                    child: Text(_busy ? 'Saving…' : 'Save schedule'),
                   ),
                   if (_versions.isNotEmpty) ...[
                     const SizedBox(height: 24),
@@ -276,11 +278,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           'Effective ${displayDate(version['effectiveFrom'])}',
                         ),
                         subtitle: Text(
-                          'Weekday ${timeText(version['weekdayIn'])}–${timeText(version['weekdayOut'])} • Sunday ${timeText(version['sundayIn'])}–${timeText(version['sundayOut'])}',
+                          'Mon–Sat ${timeText(version['weekdayIn'])} to ${timeText(version['weekdayOut'])}\nSunday ${timeText(version['sundayIn'])} to ${timeText(version['sundayOut'])}',
                         ),
                         trailing: TextButton(
                           onPressed: () => setState(() => _use(version)),
-                          child: const Text('Use as template'),
+                          child: const Text('Use these times'),
                         ),
                       ),
                   ],

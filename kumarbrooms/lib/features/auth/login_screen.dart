@@ -55,130 +55,154 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => AuthLayout(
-    title: _setup ? 'Set up admin PIN' : 'Kumar Brooms',
-    subtitle: _setup
-        ? 'Verify your existing admin account once.'
-        : 'Phone + PIN',
-    child: AutofillGroup(
-      child: Form(
-        key: _form,
+  void _toggleSetup() => setState(() {
+        _setup = !_setup;
+        _error = null;
+        _form.currentState?.reset();
+      });
+
+  // Admin-only actions sit behind one link so employees see just the sign-in.
+  Future<void> _showAdminOptions() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            if (_setup) ...[
-              TextFormField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Existing admin email',
-                ),
-                validator: (v) =>
-                    v == null || !v.contains('@') ? 'Enter your email' : null,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _password,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Existing password',
-                ),
-                validator: (v) =>
-                    v == null || v.isEmpty ? 'Enter your password' : null,
-              ),
-              const SizedBox(height: 16),
-            ],
-            TextFormField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              textInputAction: TextInputAction.next,
-              autofillHints: const [AutofillHints.username],
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(15),
-              ],
-              decoration: const InputDecoration(
-                labelText: 'Phone number',
-                prefixIcon: Icon(Icons.phone_outlined),
-              ),
-              validator: (v) => RegExp(r'^[0-9]{10,15}$').hasMatch(v ?? '')
-                  ? null
-                  : 'Enter 10–15 digits',
+            ListTile(
+              leading: const Icon(Icons.add_business_outlined),
+              title: const Text('Create organization'),
+              onTap: () => Navigator.pop(sheetContext, 'create'),
             ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _pin,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              obscureText: _obscure,
-              autofillHints: const [AutofillHints.password],
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(6),
-              ],
-              onFieldSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                labelText: _setup ? 'New 6-digit PIN' : '6-digit PIN',
-                prefixIcon: const Icon(Icons.lock_outline),
-                suffixIcon: IconButton(
-                  tooltip: 'Show or hide PIN',
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                  icon: Icon(
-                    _obscure
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                  ),
-                ),
-              ),
-              validator: (v) => RegExp(r'^[0-9]{6}$').hasMatch(v ?? '')
-                  ? null
-                  : 'Enter 6 digits',
+            ListTile(
+              leading: const Icon(Icons.key_outlined),
+              title: const Text('Set up PIN (existing admin)'),
+              onTap: () => Navigator.pop(sheetContext, 'setup'),
             ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _busy ? null : _submit,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Text(
-                  _busy
-                      ? 'Please wait…'
-                      : _setup
-                      ? 'Save PIN & sign in'
-                      : 'Sign in',
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: _busy
-                  ? null
-                  : () => setState(() {
-                      _setup = !_setup;
-                      _error = null;
-                      _form.currentState?.reset();
-                    }),
-              child: Text(
-                _setup ? 'Back to sign in' : 'Existing admin? Set up PIN',
-              ),
-            ),
-            if (!_setup)
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => Navigator.of(context).pushNamed(AppRoutes.register),
-                child: const Text('Create organization'),
-              ),
           ],
         ),
       ),
-    ),
-  );
+    );
+    if (!mounted) return;
+    if (choice == 'create') {
+      Navigator.of(context).pushNamed(AppRoutes.register);
+    } else if (choice == 'setup') {
+      _toggleSetup();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AuthLayout(
+        title: _setup ? 'Set up admin PIN' : 'Kumar Brooms',
+        subtitle: _setup ? 'Verify your existing admin account once.' : null,
+        child: AutofillGroup(
+          child: Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_setup) ...[
+                  TextFormField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Existing admin email',
+                    ),
+                    validator: (v) => v == null || !v.contains('@')
+                        ? 'Enter your email'
+                        : null,
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _password,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Existing password',
+                    ),
+                    validator: (v) =>
+                        v == null || v.isEmpty ? 'Enter your password' : null,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                TextFormField(
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.username],
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(15),
+                  ],
+                  decoration: const InputDecoration(
+                    labelText: 'Phone number',
+                    prefixIcon: Icon(Icons.phone_outlined),
+                  ),
+                  validator: (v) => RegExp(r'^[0-9]{10,15}$').hasMatch(v ?? '')
+                      ? null
+                      : 'Enter 10–15 digits',
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _pin,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  obscureText: _obscure,
+                  autofillHints: const [AutofillHints.password],
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
+                  onFieldSubmitted: (_) => _submit(),
+                  decoration: InputDecoration(
+                    labelText: _setup ? 'New 6-digit PIN' : '6-digit PIN',
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    suffixIcon: IconButton(
+                      tooltip: 'Show or hide PIN',
+                      onPressed: () => setState(() => _obscure = !_obscure),
+                      icon: Icon(
+                        _obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                    ),
+                  ),
+                  validator: (v) => RegExp(r'^[0-9]{6}$').hasMatch(v ?? '')
+                      ? null
+                      : 'Enter 6 digits',
+                ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Text(
+                      _error!,
+                      style:
+                          TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
+                  ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(
+                      _busy
+                          ? 'Please wait…'
+                          : _setup
+                              ? 'Save PIN & sign in'
+                              : 'Sign in',
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : (_setup ? _toggleSetup : _showAdminOptions),
+                  child: Text(_setup ? 'Back to sign in' : 'Admin options'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 }

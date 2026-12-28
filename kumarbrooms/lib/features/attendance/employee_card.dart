@@ -6,22 +6,31 @@ class EmployeeCard extends StatelessWidget {
     required this.employee,
     this.details,
     this.onTap,
+    this.isMe = false,
   });
 
   final Map employee;
   final Widget? details;
   final VoidCallback? onTap;
 
+  /// Marks the signed-in person's own row so they can find it quickly.
+  final bool isMe;
+
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final inside = employee['in'] == true;
     final red = employee['redThisWeek'] == true;
 
     return Card(
       key: ValueKey('employee-${employee['id']}'),
-      color: red
-          ? const Color(0xFFFFE8E8)
-          : Theme.of(context).colorScheme.surface,
+      color: red ? const Color(0xFFFFE8E8) : colors.surface,
+      shape: isMe
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: colors.primary, width: 2),
+            )
+          : null,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -35,13 +44,43 @@ class EmployeeCard extends StatelessWidget {
                   const Icon(Icons.person_outline, size: 28),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      employee['name'].toString(),
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: red ? Colors.red.shade700 : null,
-                      ),
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            employee['name'].toString(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              color: red ? Colors.red.shade700 : null,
+                            ),
+                          ),
+                        ),
+                        if (isMe) ...[
+                          const SizedBox(width: 8),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.primary,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                'You',
+                                style: TextStyle(
+                                  color: colors.onPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -57,22 +96,35 @@ class EmployeeCard extends StatelessWidget {
                           : const Color(0xFFEEEEEE),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Text(
-                      inside ? 'IN' : 'OUT',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: inside
-                            ? const Color(0xFF176C36)
-                            : const Color(0xFF555555),
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (inside) ...[
+                          const Icon(
+                            Icons.check_circle,
+                            size: 16,
+                            color: Color(0xFF176C36),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Text(
+                          inside ? 'IN' : 'OUT',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: inside
+                                ? const Color(0xFF176C36)
+                                : const Color(0xFF555555),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              // if (details != null) ...[
-              //   const SizedBox(height: 12),
-              //   details!,
-              // ],
+              if (details != null) ...[
+                const SizedBox(height: 12),
+                details!,
+              ],
             ],
           ),
         ),

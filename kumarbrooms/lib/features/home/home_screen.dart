@@ -10,6 +10,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) => AttendanceDashboard(
     service: authService.attendance,
     name: authService.user!.fullName,
+    currentUserId: authService.user!.userId,
     onLogout: () async {
       await authService.logout();
       if (context.mounted) {
