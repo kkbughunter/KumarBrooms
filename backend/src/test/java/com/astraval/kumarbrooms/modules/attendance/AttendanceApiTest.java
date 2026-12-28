@@ -202,6 +202,11 @@ class AttendanceApiTest {
 
         var future = "2030-01-07";
         assertEquals(400, call("GET", "/api/attendance/week?date=" + future, null, login.cookie()).status());
+
+        var year = call("GET", "/api/attendance/year-summary?year=2026", null, login.cookie());
+        assertEquals(200, year.status(), year.body().toString());
+        assertEquals(0, data(year).get("lateCount"));
+        assertEquals(400, call("GET", "/api/attendance/year-summary?year=2030", null, login.cookie()).status());
     }
 
     @Test void deactivatedEmployeeCannotSignInOrAppearInTeamUntilReactivated() throws Exception {

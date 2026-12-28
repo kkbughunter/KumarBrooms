@@ -20,6 +20,10 @@ public class AttendanceController {
     @GetMapping("/dashboard") public ApiResponse<Map<String,Object>> dashboard() {
         return ApiResponseFactory.success("Attendance", service.dashboard(security.getCurrentOrgId(), security.getCurrentUserId()));
     }
+    /** The signed-in employee's late days in one year. Without a year, the current year. */
+    @GetMapping("/year-summary") public ApiResponse<Map<String,Object>> yearSummary(@RequestParam(required = false) Integer year) {
+        return ApiResponseFactory.success("Year summary", service.yearSummary(security.getCurrentOrgId(), security.getCurrentUserId(), year));
+    }
     /** Week detail for every employee. Without a date, the current week. */
     @GetMapping("/week") public ApiResponse<Map<String,Object>> week(@RequestParam(required = false) LocalDate date) {
         return ApiResponseFactory.success("Week", service.week(security.getCurrentOrgId(), date));

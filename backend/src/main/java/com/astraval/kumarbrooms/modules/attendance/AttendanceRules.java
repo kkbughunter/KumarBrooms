@@ -48,6 +48,7 @@ public final class AttendanceRules {
         else if (permission > rule.permissionMinutes() * 60L) status = "PERMISSION_EXCEEDED";
         else if (punches.isEmpty()) status = "NOT_CHECKED_IN";
         int count = leave || late || early || "MISSING_OUT".equals(status) || permission > rule.permissionMinutes() * 60L ? 1 : 0;
-        return new Result(status, late, early, leave, count, permission, lunch);
+        // Checked in but never checked out on a finished day counts as late.
+        return new Result(status, late || "MISSING_OUT".equals(status), early, leave, count, permission, lunch);
     }
 }

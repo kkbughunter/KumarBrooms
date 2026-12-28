@@ -176,7 +176,7 @@ class _PersonWeek extends StatelessWidget {
             if (days.isEmpty)
               const Text('No days yet.')
             else
-              for (final day in days) _DayRow(day: day),
+              for (final day in days) DayRow(day: day),
           ],
         ),
       ),
@@ -185,8 +185,8 @@ class _PersonWeek extends StatelessWidget {
 }
 
 /// One day: date, Late / No late, and the punch times. The late punch is red.
-class _DayRow extends StatelessWidget {
-  const _DayRow({required this.day});
+class DayRow extends StatelessWidget {
+  const DayRow({super.key, required this.day});
 
   final Map day;
 
@@ -207,6 +207,8 @@ class _DayRow extends StatelessWidget {
       status = 'Day off';
     } else if (leave) {
       status = attendanceStatusLabel(day['status']);
+    } else if (day['status'] == 'MISSING_OUT') {
+      status = 'Late, no check out';
     } else if (late) {
       status = 'Late';
     } else if (day['late'] == true) {

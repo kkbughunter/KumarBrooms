@@ -3,6 +3,7 @@ import '../../app/routes.dart';
 import '../auth/auth_service.dart';
 import '../attendance/attendance_dashboard.dart';
 import '../attendance/week_detail_screen.dart';
+import '../attendance/year_summary_screen.dart';
 
 /// An employee's signed-in area: Home (check in/out and team) and Week detail.
 class HomeScreen extends StatefulWidget {
@@ -33,8 +34,12 @@ class _HomeScreenState extends State<HomeScreen> {
               }
             },
           ),
-        _ => WeekDetailScreen(
+        1 => WeekDetailScreen(
             key: const ValueKey('week'),
+            service: authService.attendance,
+          ),
+        _ => YearSummaryScreen(
+            key: const ValueKey('year'),
             service: authService.attendance,
           ),
       },
@@ -51,6 +56,11 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icon(Icons.date_range_outlined),
             selectedIcon: Icon(Icons.date_range),
             label: 'Week detail',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.event_outlined),
+            selectedIcon: Icon(Icons.event),
+            label: 'Year',
           ),
         ],
       ),

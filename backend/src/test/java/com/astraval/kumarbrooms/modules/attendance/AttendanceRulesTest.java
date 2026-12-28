@@ -47,6 +47,8 @@ class AttendanceRulesTest {
     @Test void missingCheckoutIsFlaggedOnlyWhenDateCloses() {
         assertEquals(0, AttendanceRules.evaluate(weekday, List.of(t("09:00")), true, false, "AUTO").bonusCount());
         assertEquals("MISSING_OUT", day("09:00").status());
+        assertTrue(day("09:00").late());
+        assertEquals(1, day("09:00").bonusCount());
     }
     @Test void sundayUsesItsOwnTimesAndAllowance() {
         var sunday = new AttendanceRules.Rule(true, t("10:00"), t("13:00"), t("11:00"), t("12:00"), 20, 10);

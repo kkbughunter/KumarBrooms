@@ -221,6 +221,46 @@ public class AttendanceService {
                 "allowance", current.getAnnualAllowance(), "employees", team);
     }
 
+    /** An employee's late days in one calendar year. Cancelled days (Sunday work) are not counted. */
+    public Map<String, Object> yearSummary(UUID orgId, UUID userId, Integer year) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
+        int selected = year == null ? today.getYear() : year;
+        if (selected > today.getYear() || selected < 2000)
+            throw new IllegalArgumentException("Choose a year from 2000 through this year");
+        User employee = employee(orgId, userId, false);
+        LocalDate yearStart = LocalDate.of(selected, 1, 1);
+        LocalDate through = LocalDate.of(selected, 12, 31).isAfter(today) ? today : LocalDate.of(selected, 12, 31);
+        LocalDate weekFrom = yearStart.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        var policies = settings.findByOrgIdOrderByEffectiveFromAsc(orgId);
+        Map<LocalDate, AttendanceDay> rows = days.findByUserIdAndWorkDateBetween(userId, weekFrom, through).stream()
+                .collect(Collectors.toMap(AttendanceDay::getWorkDate, Function.identity()));
+        Set<LocalDate> waived = waivedDates(employee, rows, policies, orgId, weekFrom, through, now);
+        List<Map<String, Object>> lateDays = new ArrayList<>();
+        LocalDate first = employee.getAttendanceStart().isAfter(yearStart) ? employee.getAttendanceStart() : yearStart;
+        for (LocalDate date = first; !date.isAfter(through); date = date.plusDays(1)) {
+            var r = view(date, rows.get(date), policy(policies, date, orgId), now).result();
+            if (!r.late() || waived.contains(date)) continue;
+            Map<String, Object> day = new LinkedHashMap<>();
+            day.put("date", date);
+            day.put("punches", List.copyOf(rows.get(date).getPunches()));
+            day.put("status", r.status());
+            day.put("late", true);
+            day.put("leave", false);
+            day.put("count", 1);
+            day.put("waived", false);
+            day.put("future", false);
+            lateDays.add(day);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("year", selected);
+        result.put("startYear", employee.getAttendanceStart().getYear());
+        result.put("currentYear", today.getYear());
+        result.put("lateCount", lateDays.size());
+        result.put("lateDays", lateDays);
+        return result;
+    }
+
     /** One Monday-to-Sunday week, day by day, for every employee. Defaults to the current week. */
     public Map<String, Object> week(UUID orgId, LocalDate selected) {
         LocalDateTime now = LocalDateTime.now(clock);

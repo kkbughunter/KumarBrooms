@@ -328,7 +328,7 @@ class _AttendanceDashboardState extends State<AttendanceDashboard>
                           OutlinedButton.icon(
                             icon: const Icon(Icons.event_available_outlined),
                             label: Text(
-                              widget.admin ? 'Leave requests' : 'Leave Request',
+                              widget.admin ? 'Leave' : 'Ask Leave',
                             ),
                             onPressed: () async {
                               await Navigator.of(context).push(

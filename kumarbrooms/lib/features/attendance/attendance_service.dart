@@ -48,6 +48,12 @@ class AttendanceService {
         await request('GET', '/api/attendance/dashboard') as Map,
       );
 
+  /// The signed-in employee's late days in [year].
+  Future<Map<String, dynamic>> yearSummary(int year) async =>
+      Map<String, dynamic>.from(
+        await request('GET', '/api/attendance/year-summary?year=$year') as Map,
+      );
+
   /// Every employee's day-by-day record for the week starting on [monday].
   Future<Map<String, dynamic>> weekDetail(DateTime monday) async =>
       Map<String, dynamic>.from(
@@ -168,6 +174,8 @@ String attendanceStatusLabel(Object? value) {
       return 'Full-day leave';
     case 'OFF_DAY':
       return 'Day off';
+    case 'MISSING_OUT':
+      return 'No check out';
     default:
       final text = readableStatus(value);
       return text.isEmpty ? '--' : text[0].toUpperCase() + text.substring(1);
